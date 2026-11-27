@@ -56,6 +56,31 @@ function smoothField(random, intervals) {
   };
 }
 
+const smoothstep = (t) => {
+  const u = clamp(t, 0, 1);
+  return u * u * (3 - 2 * u);
+};
+
+// Pressure belongs to a whole pen-down motion. The hand settles into the
+// stroke, bears down through its body, then releases a little more gradually.
+// Periodic terms make the pressure match exactly at the seam of a closed loop.
+export function createPenPressure({ width, length, variation, seed, closed = false }) {
+  const random = randomGenerator(`${seed}|pressure`);
+  const turn = 2 * Math.PI;
+  const phase = random() * turn, secondPhase = random() * turn;
+  const entry = 0.18 + random() * 0.06, release = 0.26 + random() * 0.07;
+  const entrySpan = 0.10 + random() * 0.06, releaseSpan = 0.14 + random() * 0.06;
+  // A dot is made by setting the nib down. It has no run-up or trailing flick.
+  const travel = closed ? 0 : Math.min(1, length / (width * 4));
+  return (t, downstroke = 0) => {
+    const body = 0.035 + 0.073 * Math.sin(turn * t + phase)
+      + 0.025 * Math.sin(2 * turn * t + secondPhase) + 0.055 * downstroke;
+    const ends = entry * (1 - smoothstep(t / entrySpan))
+      + release * (1 - smoothstep((1 - t) / releaseSpan));
+    return width * (1 + variation * (body - travel * ends));
+  };
+}
+
 /**
  * A deterministic, resolution-independent pen stroke, in caller coordinates.
  * Linear drift + a broad bow + three scales of correlated motion are fitted to
@@ -148,13 +173,9 @@ export function createPenStroke({
   const coarse = smoothField(random, 3);
   const medium = smoothField(random, mediumCount);
   const fine = smoothField(random, fineCount);
-  const pressure = smoothField(random, 5);
+  const pressure = createPenPressure({ width, length, variation: amount, seed });
   const count = Math.max(12, fineCount * 2);
   const step = length / count;
-  const smoothstep = (t) => {
-    const u = clamp(t, 0, 1);
-    return u * u * (3 - 2 * u);
-  };
   const offsets = [],
     halfWidths = [],
     points = [];
@@ -182,14 +203,15 @@ export function createPenStroke({
               0.28 * coarse(t) +
               0.12 * medium(t) +
               0.05 * fine(t)));
-    const taper = 1 - smoothstep(Math.min(t, 1 - t) / 0.09);
-    const half =
-      (width / 2) *
-      (1 + amount * (0.13 * pressure(t) + 0.05 * fine(t) - 0.18 * taper));
+    const half = pressure(t) / 2;
     offsets.push(offset);
     halfWidths.push(half);
     const [x, y] = position(t * length, offset);
-    points.push({ x, y, width: half * 2, t });
+    points.push({
+      x: i === count && pinEnd ? x2 : x,
+      y: i === count && pinEnd ? y2 : y,
+      width: half * 2, t,
+    });
   }
   function fit(values, pinned = false) {
     const tangents = slopes(values, step);

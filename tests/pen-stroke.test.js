@@ -88,6 +88,20 @@ test("long, short and rotated strokes stay inside their motion budget and keep p
   assert.equal(createPenStroke({ ...line, x2: 10, y2: 20 }).path, "");
 });
 
+test("a moving nib settles into the line and releases continuously toward a finer end", () => {
+  for (let seed = 0; seed < 30; seed++) {
+    const stroke = createPenStroke({ ...line, seed, variation: 1, pinStart: true, pinEnd: true });
+    const start = stroke.points[0], end = stroke.points.at(-1);
+    const middle = stroke.points[Math.floor(stroke.points.length / 2)];
+    assert.ok(middle.width > start.width && start.width > end.width);
+    for (let i = 1; i < stroke.points.length; i++) {
+      const a = stroke.points[i - 1], b = stroke.points[i];
+      assert.ok(Math.abs(b.width - a.width) < 4.6 * line.width * (b.t - a.t));
+    }
+    assert.deepEqual([start.x, start.y, end.x, end.y], [line.x1, line.y1, line.x2, line.y2]);
+  }
+});
+
 test("document dividers and table strokes preserve their geometry across export scales", () => {
   const source =
     "文字\n\n---\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n> 引用\n\n~~删除~~与[链接](https://example.com)";

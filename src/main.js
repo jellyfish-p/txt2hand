@@ -7,7 +7,7 @@ import { prepareDocument } from "./document-preparation.js";
 import { createPreviewTask } from "./preview-task.js";
 import { isAbortError } from "./abort.js";
 import { SAMPLE_MARKDOWN, MATH_SAMPLE_MARKDOWN } from "./sample.js";
-import { BUNDLED_FONTS } from "./fonts.js";
+import { BUNDLED_FONTS, FALLBACK_FONT_FAMILY } from "./fonts.js";
 import { normalizeStrokeOptions, STROKE_DEFAULTS } from "./pen-stroke.js";
 import { createStrokeDemo } from "./stroke-demo.js";
 
@@ -68,7 +68,7 @@ document.querySelector("#app").innerHTML = `
         <p class="field-hint compact" id="stroke-angle-help">正角右端上扬，负角右端下倾；上下界相同即固定倾角。公式连接处和狭窄空间会收紧角度。</p><p class="stroke-setting-state" id="stroke-setting-state" role="status"></p><button class="button stroke-demo-launch" id="open-stroke-demo" type="button">${icon("pen")}打开线条演示</button>
       </fieldset>
       <fieldset class="settings-section"><legend>纸张与墨色</legend><div class="paper-options" id="paper-options"><button data-paper="ruled" type="button" class="paper-option active" aria-pressed="true"><span class="paper-swatch ruled"></span>横线纸</button><button data-paper="grid" type="button" class="paper-option" aria-pressed="false"><span class="paper-swatch grid"></span>方格纸</button><button data-paper="blank" type="button" class="paper-option" aria-pressed="false"><span class="paper-swatch blank"></span>空白纸</button></div><div class="ink-row"><span>墨色</span><div class="ink-options" id="ink-options"><button style="--ink:#29456b" data-ink="#29456b" class="ink-swatch active" aria-label="蓝黑墨水" aria-pressed="true">${icon("check")}</button><button style="--ink:#353633" data-ink="#353633" class="ink-swatch" aria-label="黑色墨水" aria-pressed="false">${icon("check")}</button><button style="--ink:#38594f" data-ink="#38594f" class="ink-swatch" aria-label="绿色墨水" aria-pressed="false">${icon("check")}</button><button style="--ink:#8b4947" data-ink="#8b4947" class="ink-swatch" aria-label="红色墨水" aria-pressed="false">${icon("check")}</button></div></div></fieldset>
-      <fieldset class="settings-section layout-settings"><legend>页面排版</legend><label class="range-label" for="font-size"><span>字号</span><output id="font-size-value">22 px</output></label><input type="range" id="font-size" min="16" max="32" step="1" value="22" /><label class="range-label" for="line-height"><span>行距</span><output id="line-height-value">1.8 倍</output></label><input type="range" id="line-height" min="1.4" max="2.6" step="0.1" value="1.8" /><label class="range-label" for="margin"><span>页边距</span><output id="margin-value">64 px</output></label><input type="range" id="margin" min="40" max="96" step="2" value="64" /></fieldset>
+      <fieldset class="settings-section layout-settings"><legend>页面排版</legend><label class="range-label" for="font-size"><span>字号</span><output id="font-size-value">${DEFAULT_OPTIONS.fontSize} px</output></label><input type="range" id="font-size" min="16" max="32" step="1" value="${DEFAULT_OPTIONS.fontSize}" /><label class="range-label" for="line-height"><span>行距</span><output id="line-height-value">1.8 倍</output></label><input type="range" id="line-height" min="1.4" max="2.6" step="0.1" value="1.8" /><label class="range-label" for="margin"><span>页边距</span><output id="margin-value">64 px</output></label><input type="range" id="margin" min="40" max="96" step="2" value="64" /></fieldset>
       <details class="advanced"><summary>复现与导出</summary><label class="field-label" for="seed">笔迹种子</label><div class="seed-row"><input type="number" id="seed" min="0" max="4294967295" step="1" value="42" /><button class="icon-button" id="new-seed" aria-label="更换笔迹种子">${icon("refresh")}</button></div><p class="field-hint">相同原文、设置与种子，得到相同笔迹。</p><label class="field-label" for="quality">导出清晰度</label><select id="quality"><option value="2">高清 · 1588 × 2246 px</option><option value="3" selected>打印 · 2382 × 3369 px</option></select><p class="field-hint">自定义字体刷新后需要重新导入。</p></details>
       <div class="export-section"><button class="button export-images" id="export-png">${icon("download")}导出 PNG 图片</button><span>多页自动打包为 ZIP</span></div>
     </aside>
@@ -203,7 +203,7 @@ function loadBundledFont(family) {
   const loading = (async () => {
     let addedFace;
     try {
-      if (family !== DEFAULT_OPTIONS.fontFamily) {
+      if (family !== DEFAULT_OPTIONS.fontFamily && family !== FALLBACK_FONT_FAMILY) {
         const url = new URL(`fonts/${font.filename}`, document.baseURI);
         addedFace = new FontFace(family, `url("${url.href}")`, {
           style: "normal",
@@ -260,7 +260,7 @@ async function changeFont(family, configuration = {}) {
               }));
     // WenKai also supplies any glyphs missing from a more cursive font.
     await Promise.all([
-      loadBundledFont(DEFAULT_OPTIONS.fontFamily),
+      loadBundledFont(FALLBACK_FONT_FAMILY),
       loadSelected(),
     ]);
     if (request !== fontRevision) return;
@@ -284,10 +284,10 @@ async function changeFont(family, configuration = {}) {
     if (request !== fontRevision) return;
     pendingOption?.remove();
     let recoveryFamily = lastReadyFamily;
-    if (!recoveryFamily && family !== DEFAULT_OPTIONS.fontFamily) {
+    if (!recoveryFamily && family !== FALLBACK_FONT_FAMILY) {
       try {
-        await loadBundledFont(DEFAULT_OPTIONS.fontFamily);
-        recoveryFamily = DEFAULT_OPTIONS.fontFamily;
+        await loadBundledFont(FALLBACK_FONT_FAMILY);
+        recoveryFamily = FALLBACK_FONT_FAMILY;
       } catch {
         // Keep the loading failure visible until another font is selected.
       }
@@ -548,7 +548,7 @@ $("#seed").addEventListener("change", (event) => {
   queuePreview();
 });
 $("#reset-settings").addEventListener("click", () => {
-  options = { ...DEFAULT_OPTIONS, fontFamily: "LXGW WenKai", scale: 1 };
+  options = { ...DEFAULT_OPTIONS, scale: 1 };
   $("#quality").value = "3";
   syncControls();
   changeFont(DEFAULT_OPTIONS.fontFamily);

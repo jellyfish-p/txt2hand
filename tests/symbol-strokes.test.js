@@ -101,6 +101,25 @@ test("vertical coordinate conversion keeps comparison bars below the chevron and
   assert.ok(minus.strokes[0].points.every((p) => p.width > 24));
 });
 
+test("compact Long Cang operators retain visible body weight at ordinary preview size", () => {
+  // Actual 24 px Long Cang ink boxes measured with Canvas TextMetrics.
+  for (const [character, width, height] of [["=", 7, 6], ["<", 9, 11], ["+", 10, 9]]) {
+    const bounds = { x: 0, y: 0, width, height };
+    for (const seed of [0, 11, 42, 73]) {
+      const { strokes } = createSymbolStrokes(character, bounds, { seed, variation: 0.55 });
+      for (const stroke of strokes) {
+        const middle = stroke.points.filter((p) => p.t > 0.2 && p.t < 0.8);
+        assert.ok(middle.every((p) => p.width > 0.88), character);
+      }
+      if (character === "=") {
+        const upper = Math.max(...strokes[0].points.map((p) => p.y + p.width / 2));
+        const lower = Math.min(...strokes[1].points.map((p) => p.y - p.width / 2));
+        assert.ok(lower - upper > 1, "Leave visible white space between both bars.");
+      }
+    }
+  }
+});
+
 test("prose uses the same stroke engine while code and zero variation keep their original font", () => {
   const source = "a < b > c = d ≤ e ≥ f ≠ g ≡ h ∥ i\n\n`a < b = c`";
   const glyphs = (options) =>
@@ -130,11 +149,12 @@ test("common punctuation, arrows, checkboxes and mathematical operators have pen
     assert.equal(createSymbolStrokes(character, box, { variation: 0 }), null);
   }
   const roles = (character) => createSymbolStrokes(character, box, { variation: 1 }).strokes.map(({ role }) => role);
-  assert.equal(roles("☐").length, 4);
-  assert.equal(roles("☑").length, 6);
-  assert.equal(roles("☒").length, 6);
+  assert.deepEqual(roles("☐"), ["box"]);
+  assert.deepEqual(roles("☑"), ["box", "check"]);
+  assert.deepEqual(roles("☒"), ["box", "cross-first", "cross-second"]);
   assert.ok(roles("÷").includes("division-dot-1") && roles("÷").includes("division-dot-2"));
-  assert.equal(roles("∑").length, 4);
+  assert.deepEqual(roles("∑"), ["summation"]);
+  assert.deepEqual(roles("∫"), ["integral-1"]);
   assert.equal(roles("∏").length, 3);
   assert.equal(roles("∬").length, roles("∫").length * 2);
   assert.equal(roles("∭").length, roles("∫").length * 3);
@@ -162,17 +182,76 @@ test("new symbol control hulls stay within the original ink bounds for extreme c
       }
 });
 
-test("continuous pen chains keep matching endpoints for braces, checks, arrows and integrals", () => {
-  for (const character of "({☑→∑∫∬∞") {
-    const strokes = createSymbolStrokes(character, box, { variation: 1, seed: 11, strokeAmplitude: 8 }).strokes;
-    for (let i = 1; i < strokes.length; i++) {
-      const before = strokes[i - 1], after = strokes[i];
-      const prefix = (role) => role.replace(/-\d+$/, "");
-      if (prefix(before.role) === prefix(after.role)) {
-        const a = before.points.at(-1), b = after.points[0];
-        assert.equal(a.x, b.x, `${character} x join`);
-        assert.equal(a.y, b.y, `${character} y join`);
+test("single pen gestures preserve their corners and close their loops without nib caps", () => {
+  const opts = { variation: 1, seed: 11, strokeAmplitude: 8 };
+  const gestures = (character) => createSymbolStrokes(character, box, opts).strokes;
+  const one = (character) => {
+    const strokes = gestures(character);
+    assert.equal(strokes.length, 1, character);
+    return strokes[0];
+  };
+  const near = (actual, x, y) => Math.hypot(actual.x - x, actual.y - y) < 0.0001;
+  const hasVertex = (points, u, v) =>
+    points.some((p) => near(p, box.x + u * box.width, box.y + v * box.height));
+  for (const [character, vertices] of [
+    ["∑", [[0.88, 0.1], [0.13, 0.1], [0.52, 0.5], [0.13, 0.9], [0.9, 0.9]]],
+    ["☐", [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]],
+    ["✓", [[0.23, 0.48], [0.43, 0.7], [0.8, 0.25]]],
+    ["{", [[0.83, 0.06], [0.16, 0.5], [0.83, 0.94]]],
+    ["∫", [[0.87, 0.13], [0.1, 0.88]]],
+  ]) {
+    const stroke = one(character);
+    for (const [u, v] of vertices) assert.ok(hasVertex(stroke.points, u, v), character);
+  }
+  for (const character of "○☐∞") {
+    const stroke = one(character);
+    assert.equal(stroke.path.match(/Z/g).length, 2, "Both edges form complete loops.");
+    const first = stroke.points[0], last = stroke.points.at(-1);
+    assert.equal(first.x, last.x);
+    assert.equal(first.y, last.y);
+    assert.equal(first.width, last.width);
+    assert.match(stroke.centerline, /Z$/);
+  }
+  for (const character of "({✓∑∫") assert.equal(one(character).path.match(/Z/g).length, 1);
+});
+
+test("arrow shafts meet the precise point on each head at extreme settings", () => {
+  for (const yUp of [false, true])
+    for (const character of "→←↔↑↓↕⇒⇐⇔") {
+      const strokes = createSymbolStrokes(character, box, { yUp, seed: 11, variation: 1,
+        strokeAmplitude: 8, strokeAngleMin: 15, strokeAngleMax: 15 }).strokes;
+      const shafts = strokes.filter(({ role }) => role.startsWith("shaft"));
+      const heads = strokes.filter(({ role }) => role.endsWith("head"));
+      for (const head of heads) {
+        for (const shaft of shafts) {
+          const end = head.role === "end-head" ? shaft.points.at(-1) : shaft.points[0];
+          assert.ok(head.points.some((p) => Math.hypot(p.x - end.x, p.y - end.y) < 1e-9), character);
+        }
       }
     }
+});
+
+test("curved gestures carry uninterrupted tangents and pressure through their hooks", () => {
+  for (const [character, width, height] of [["∫", 23, 67], ["(", 16, 54], ["?", 30, 50], ["∞", 54, 33]]) {
+    const bounds = { x: 0, y: 0, width, height };
+    const opts = { variation: 1, seed: 42, strokeAmplitude: 8 };
+    const down = createSymbolStrokes(character, bounds, opts).strokes[0];
+    const up = createSymbolStrokes(character, bounds, { ...opts, yUp: true }).strokes[0];
+    const curves = Array.from(down.centerline.matchAll(/Q([^MLQCZ]+)/g), (match) => match[1].trim().split(/\s+/).map(Number));
+    assert.ok(curves.length > 8, character);
+    for (let i = 1; i < curves.length; i++) {
+      const [cx, cy, x, y] = curves[i - 1], [nextX, nextY] = curves[i];
+      assert.ok(Math.hypot(nextX - x - (x - cx), nextY - y - (y - cy)) < 0.0004,
+        `${character} must have equal incoming and outgoing tangents at each curve join.`);
+    }
+    for (let i = 0; i < down.points.length; i++) {
+      const p = down.points[i], mirror = up.points[i];
+      assert.ok(Math.abs(p.x - mirror.x) < 1e-9 && Math.abs(p.y + mirror.y - height) < 1e-9);
+      assert.ok(Math.abs(p.width - mirror.width) < 1e-9);
+      if (i) assert.ok(Math.abs(p.width - down.points[i - 1].width) < p.width * 0.2, character);
+    }
+    const plain = createSymbolStrokes(character, bounds, { variation: 0, renderPlain: true });
+    assert.deepEqual(plain, createSymbolStrokes(character, bounds, { variation: 0, renderPlain: true, seed: 999 }));
+    assert.equal(new Set(plain.strokes[0].points.map((p) => p.width)).size, 1);
   }
 });

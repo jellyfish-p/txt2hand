@@ -1,3 +1,6 @@
+export const DEFAULT_FONT_FAMILY = "Long Cang";
+export const FALLBACK_FONT_FAMILY = "LXGW WenKai";
+
 export const BUNDLED_FONTS = [
   {
     family: "LXGW WenKai",
@@ -22,7 +25,7 @@ export const BUNDLED_FONTS = [
   },
   {
     family: "Long Cang",
-    label: "龙藏体 · 潦草速记",
+    label: "龙藏体 · 手写速记",
     description:
       "笔画简练、节奏跳跃，像一页随手速记。适合常用简体，缺字回退到文楷。",
     filename: "LongCang-Regular.ttf",

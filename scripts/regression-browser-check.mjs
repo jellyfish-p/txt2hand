@@ -48,7 +48,7 @@ try {
     const row = (cells) => "| " + cells.join(" | ") + " |";
     const source = [row(["短", ...Array(6).fill("长".repeat(30))]),
       row(Array(7).fill("---")), row(Array(7).fill("中"))].join("\n");
-    const layout = layoutDocument(source, { fontSize: 32, margin: 96, variation: 0 });
+    const layout = layoutDocument(source, { fontFamily: "LXGW WenKai", fontSize: 32, margin: 96, variation: 0 });
     const items = layout.pages[0].items;
     const edges = [...new Set(items.filter((item) =>
       item.kind === "line" && item.x1 === item.x2).map((item) => item.x1))].sort((a,b) => a-b);
@@ -75,6 +75,29 @@ try {
   assert.equal(table.headerFormulas, 1, "Expanded table headers retain their formulas.");
   await writeFile(resolve(output, "review-table-fixed.png"), Buffer.from(table.image.split(",")[1], "base64"));
   delete table.image;
+
+  const rhythm = await page.evaluate(async () => {
+    const { BUNDLED_FONTS } = await import("/src/fonts.js");
+    const { layoutDocument } = await import("/src/handwriting.js");
+    const result = [];
+    for (const font of BUNDLED_FONTS) {
+      const face = new FontFace(font.family, `url("/fonts/${font.filename}")`);
+      document.fonts.add(await face.load());
+      const layout = layoutDocument("- [x] 读完一章，记下一个有意思的想法。\n- [ ] 明天继续，不着急。", {
+        fontFamily: font.family, fontSize: 24, lineHeight: 1.8,
+        variation: 0.55, baselineWave: 0.65,
+      });
+      const markers = layout.pages.flatMap((p) => p.items)
+        .filter((item) => item.kind === "glyph" && item.decoration);
+      result.push({ font: font.family, rows: markers.map((item) => item.nominalBaseline) });
+    }
+    return result;
+  });
+  for (const sample of rhythm) {
+    assert.equal(sample.rows.length, 2);
+    assert.ok(Math.abs(sample.rows[1] - sample.rows[0] - 24 * 1.8) < 1e-6,
+      `Adjacent ordinary tasks should occupy consecutive ruled rows in ${sample.font}.`);
+  }
 
   // Clear at the actual image decode boundary, avoiding timing-dependent typing.
   await page.evaluate(() => {
@@ -182,7 +205,7 @@ try {
   await page.locator("#export-pdf").click();
   await (await download).saveAs(resolve(output, "handwriting-coverage.pdf"));
   assert.deepEqual(errors, []);
-  await writeFile(resolve(output, "review-fixes.json"), JSON.stringify({ table, cancellation, coverage }, null, 2));
+  await writeFile(resolve(output, "review-fixes.json"), JSON.stringify({ table, rhythm, cancellation, coverage }, null, 2));
   console.log(`Regression browser checks passed: real table ink bounds, header formulas, cancelled preview (${cancellation.atCancel} → ${cancellation.final}), ${coverage.symbolCount} symbols, ${coverage.lineCount} drawn lines, markers, zero mode, code, and PDF export.`);
 } finally {
   await browser?.close();

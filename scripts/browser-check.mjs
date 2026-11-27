@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { chromium } from "@playwright/test";
 import { unzipSync } from "fflate";
-import { BUNDLED_FONTS } from "../src/fonts.js";
+import { BUNDLED_FONTS, DEFAULT_FONT_FAMILY } from "../src/fonts.js";
 
 const output = resolve(".artifacts");
 await mkdir(output, { recursive: true });
@@ -105,7 +105,8 @@ try {
   );
 
   const fontImages = new Set([hash(initial)]);
-  for (const font of BUNDLED_FONTS.slice(1)) {
+  assert.equal(await page.locator("#font-family").inputValue(), DEFAULT_FONT_FAMILY);
+  for (const font of BUNDLED_FONTS.filter((font) => font.family !== DEFAULT_FONT_FAMILY)) {
     await page.locator("#font-family").selectOption(font.family);
     await settled();
     assert.equal(await page.locator("#font-family").inputValue(), font.family);
@@ -177,7 +178,7 @@ try {
   await page.waitForFunction(() =>
     document.querySelector("#toast").textContent.includes("字体载入失败"),
   );
-  assert.equal(await page.locator("#font-family").inputValue(), "LXGW WenKai");
+  assert.equal(await page.locator("#font-family").inputValue(), DEFAULT_FONT_FAMILY);
 
   await page
     .locator("#markdown")
@@ -289,6 +290,15 @@ try {
     "Mobile must not overflow horizontally.",
   );
   assert.deepEqual(errors, [], "No unhandled browser exceptions.");
+  const unavailableFont = await browser.newPage();
+  await unavailableFont.route("**/fonts/LongCang-Regular.ttf", (route) => route.abort());
+  await unavailableFont.goto(baseURL);
+  await unavailableFont.waitForFunction(() =>
+    document.querySelector("#preview-status")?.textContent === "预览已更新");
+  assert.equal(await unavailableFont.locator("#font-family").inputValue(), "LXGW WenKai",
+    "An unavailable default font must recover to the bundled fallback.");
+  assert.equal(await unavailableFont.locator("#export-pdf").isEnabled(), true);
+  await unavailableFont.close();
   console.log(
     `Browser checks passed: seeded output, all paper types, file/font import, HTML safety, persistence, empty state, mobile layout, PNG dimensions, ${count}-page PDF/ZIP. Artifacts: ${output}`,
   );

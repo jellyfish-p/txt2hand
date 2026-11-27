@@ -1,10 +1,11 @@
 import { normalizeStrokeOptions, STROKE_DEFAULTS } from "./pen-stroke.js";
+import { DEFAULT_FONT_FAMILY } from "./fonts.js";
 
 /** Dimensions and font sizes are CSS pixels; scale only changes raster resolution. */
 export const DEFAULT_OPTIONS = Object.freeze({
   ...STROKE_DEFAULTS,
-  fontFamily: "LXGW WenKai",
-  fontSize: 22,
+  fontFamily: DEFAULT_FONT_FAMILY,
+  fontSize: 24,
   lineHeight: 1.8,
   margin: 64,
   paper: "ruled",

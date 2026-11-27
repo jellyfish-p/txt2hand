@@ -97,6 +97,35 @@ test("a seed reproduces layout and a scale change leaves all glyph positions int
   assert.ok(plain.every((item) => item.rotation === 0 && item.opacity === 1));
 });
 
+test("nearby glyphs share size, width, tilt, spacing and pen pressure across inline styles", () => {
+  const text = "春".repeat(144);
+  const samples = [1, 17, 42, 73].map((seed) =>
+    bodyGlyphs(layoutDocument(text, { seed, variation: 1, fontSize: 24 })),
+  );
+  for (const read of [
+    (g) => g.fontSize, (g) => g.stretchX, (g) => g.rotation,
+    (g) => g.advance - g.width, (g) => g.opacity,
+  ]) {
+    let nearby = 0;
+    let distant = 0;
+    for (const glyphs of samples) {
+      for (let i = 8; i < glyphs.length; i++) {
+        nearby += Math.abs(read(glyphs[i]) - read(glyphs[i - 1]));
+        distant += Math.abs(read(glyphs[i]) - read(glyphs[i - 8]));
+      }
+    }
+    assert.ok(nearby > 0 && nearby < distant * 0.75);
+  }
+  const styles = (source) => bodyGlyphs(layoutDocument(source)).map((g) =>
+    [g.fontSize, g.stretchX, g.stretchY, g.rotation, g.opacity, g.advance - g.width],
+  );
+  assert.deepEqual(styles("逐字**字字**逐字"), styles("逐字字字逐字"));
+  const plain = bodyGlyphs(layoutDocument(text, { variation: 0, fontSize: 24 }));
+  assert.ok(plain.every((g) => g.fontSize === 24 && g.stretchX === 1 &&
+    g.stretchY === 1 && g.rotation === 0 && g.opacity === 1 && g.offsetX === 0 &&
+    g.offsetY === 0 && g.advance === g.width + 24 * 0.035));
+});
+
 test("large fonts, narrow pages and deep list nesting keep every glyph inside the page", () => {
   const source = `# 大标题和连续文本\n\n${"很长的句子，（包含标点）".repeat(45)}\n\n${"  ".repeat(25)}- 深层列表\n\n99999. 有序列表内容\n\n\`\`\`\n  keep indentation\n${"a".repeat(160)}\n\`\`\`\n\n| 第一列 | 第二列 |\n|---|---|\n|${"表格".repeat(70)}|${"cell ".repeat(80)}|`;
   const layout = layoutDocument(source, {
@@ -140,7 +169,7 @@ test("empty input is a valid blank A4 page and oversized input fails explicitly"
   assert.equal(layout.characterCount, 0);
   assert.equal(bodyGlyphs(layout).length, 0);
   assert.throws(() => layoutDocument("字".repeat(20001)), /20,000/);
-  assert.equal(DEFAULT_OPTIONS.fontFamily, "LXGW WenKai");
+  assert.equal(DEFAULT_OPTIONS.fontFamily, "Long Cang");
 });
 
 test("ruled paper nominal baselines stay on the same row grid through headings, paragraphs and lists", () => {
@@ -164,6 +193,44 @@ test("ruled paper nominal baselines stay on the same row grid through headings, 
       if (!variation) assert.equal(glyph.y, glyph.nominalBaseline);
     }
   }
+});
+
+test("ordinary neighboring rows and checklist entries use consecutive grid lines across differing ink heights", () => {
+  const measure = (text, style) => ({
+    width: style.fontSize * 0.9,
+    actualBoundingBoxLeft: 0,
+    actualBoundingBoxRight: style.fontSize * 0.88,
+    actualBoundingBoxAscent: style.fontSize * (text === "高" ? 1.01 : 0.75),
+    actualBoundingBoxDescent: style.fontSize * (text === "低" ? 0.36 : 0.15),
+  });
+  const source = "低\n高\n低\n高\n\n- [x] 低\n- [ ] 高\n- [ ] 低";
+  const step = 24 * 1.8;
+  for (const paper of ["ruled", "grid"]) {
+    for (const baselineWave of [0, 0.65, 1]) {
+      const layout = layoutDocument(source,
+        { paper, baselineWave, variation: 0.55, fontSize: 24, lineHeight: 1.8 }, measure);
+      const baselines = bodyGlyphs(layout).map((item) => item.nominalBaseline);
+      assert.equal(baselines.length, 7);
+      for (const i of [1, 2, 3, 5, 6])
+        assert.ok(Math.abs(baselines[i] - baselines[i - 1] - step) < 0.000001);
+      assert.ok(baselines[4] - baselines[3] > step + 1, "Retain the paragraph break.");
+    }
+  }
+});
+
+test("tall inline math still reserves whole grid rows on either side of its ink", () => {
+  const tex = "fraction";
+  const options = { fontSize: 24, lineHeight: 1.8, variation: 1, baselineWave: 1, paper: "grid" };
+  const source = `甲\n$${tex}$\n乙`;
+  const layout = layoutDocument(source, options, knownInkMeasure,
+    new Map([[mathKey(tex), mathAsset(3, 5, 3.2)]]));
+  const [before, after] = bodyGlyphs(layout);
+  const [formula] = formulaItems(layout);
+  const [formulaTop, formulaBottom] = verticalInkBounds(formula);
+  assert.ok(verticalInkBounds(before)[1] < formulaTop);
+  assert.ok(verticalInkBounds(after)[0] > formulaBottom);
+  assert.ok(formula.nominalBaseline - before.nominalBaseline > 24 * 1.8 + 1);
+  assert.ok(after.nominalBaseline - formula.nominalBaseline > 24 * 1.8 + 1);
 });
 
 const formulaItems = (layout) =>
@@ -271,6 +338,7 @@ test("inline fractions share a baseline, wrap atomically and reserve vertical sp
     {
       paper: "blank",
       variation: 0,
+      fontSize: 22,
       lineHeight: 1.4,
     },
     undefined,
@@ -305,6 +373,17 @@ test("inline fractions share a baseline, wrap atomically and reserve vertical sp
   assert.equal(wrappedFormula[0].width, 440);
   assert.ok(wrappedFormula[0].line > bodyGlyphs(wrapped)[0].line);
   assert.ok(layout.warnings.length === 0 && wrapped.warnings.length === 0);
+});
+
+test("inline and display math leave the notebook ruling visible", () => {
+  const assets = new Map([
+    [mathKey("x"), mathAsset(1, 1)], [mathKey("x", true), mathAsset(1, 1)],
+  ]);
+  for (const paper of ["ruled", "grid"]) {
+    const layout = layoutDocument("行内 $x$ 。\n\n$$x$$", { paper }, undefined, assets);
+    assert.equal(formulaItems(layout).length, 2);
+    assert.ok(!layout.pages.flatMap((page) => page.items).some((item) => item.kind === "rect"));
+  }
 });
 
 test("math keeps closing punctuation and opening brackets on its line, including oversized formulas", () => {
@@ -734,6 +813,22 @@ test("weighted table columns reserve the actual width of their smallest unsplitt
   }
 });
 
+test("table columns size visible formulas and keep naturally fitting notes on one line", () => {
+  const note = "字与符号一样自然";
+  const inspect = (tex) => {
+    const source = `| 记录 | 表达式 | 备注 |\n|---|---|---|\n| 分数 | $${tex}$ | ${note} |`;
+    const layout = layoutDocument(source, { fontSize: 32, variation: 0 }, undefined,
+      new Map([[mathKey(tex), mathAsset(3.5, 1.8)]]));
+    assert.equal(formulaItems(layout).length, 1);
+    const noteGlyphs = bodyGlyphs(layout).filter((item) => note.includes(item.text));
+    assert.equal(noteGlyphs.map((item) => item.text).join(""), note);
+    assert.equal(new Set(noteGlyphs.map((item) => item.line)).size, 1);
+    return layout.pages[0].items.filter((item) => item.kind === "line" && item.x1 === item.x2)
+      .map((item) => item.x1);
+  };
+  assert.deepEqual(inspect("x"), inspect(String.raw`\mathord{\mathord{\mathord{x}}}`));
+});
+
 test("expanded wide tables retain math and emphasis from every header run", () => {
   const tex = String.raw`\frac{a}{b}`;
   const headers = [`**$${tex}$** *斜体*`, ...Array.from({ length: 8 }, (_, index) => `列${index + 2}`)];
@@ -855,6 +950,11 @@ test("shared table borders have one seeded path, pinned endpoints and no ink at 
     .pages.flatMap((page) => page.items).filter((item) => item.kind === "line");
   const first = lines({ seed: 42, variation: 0.6, scale: 1 });
   assert.equal(first.length, 9, "Two table rows must share exactly one horizontal border.");
+  const items = layoutDocument(source).pages[0].items;
+  const lastBackground = items.findLastIndex((item) => item.kind === "rect");
+  const shared = items.findIndex((item) => item.kind === "line" &&
+    item.y1 === items[lastBackground].y && item.y2 === items[lastBackground].y);
+  assert.ok(shared > lastBackground, "Both row backgrounds must be painted before their shared border.");
   assert.deepEqual(first, lines({ seed: 42, variation: 0.6, scale: 3 }));
   assert.notDeepEqual(first, lines({ seed: 43, variation: 0.6 }));
   for (const line of first) {
@@ -893,6 +993,8 @@ test("page numbers use the selected font and stable lightweight handwriting at e
   assert.ok(first.every((item) => item.fontFamily === "KaiTi"));
   assert.equal(first.map((item) => item.text).join(""), "1 / 1");
   assert.deepEqual(first, make({ variation: 0.6, seed: 42, scale: 3 }));
+  assert.deepEqual(first, layoutDocument("另一段更长的正文。".repeat(4),
+    { fontFamily: "KaiTi", variation: 0.6, seed: 42, scale: 1 }).pages[0].footer);
   assert.notDeepEqual(first, make({ variation: 0.6, seed: 43 }));
   assert.ok(make({ variation: 0 }).every((item) => item.rotation === 0 && item.y === 1096 && item.fontSize === 11));
 });

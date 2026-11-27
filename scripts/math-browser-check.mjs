@@ -157,6 +157,9 @@ try {
     "Malformed math must preserve an exportable document.",
   );
 
+  // Compare four distinct font families independently of the application's default.
+  await page.locator("#font-family").selectOption("LXGW WenKai");
+  await settled();
   const formula = String.raw`$$x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}$$`;
   await page.locator("#markdown").fill(formula);
   const setVariation = async (value) => {

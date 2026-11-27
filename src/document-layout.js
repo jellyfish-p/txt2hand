@@ -2,6 +2,7 @@ import { mathKey } from "./math-markdown.js";
 import { parseMarkdown } from "./markdown-parser.js";
 import { createSymbolStrokes, isStrokeSymbol } from "./symbol-strokes.js";
 import { createBaselineWave } from "./baseline-wave.js";
+import { createWritingRhythm } from "./writing-rhythm.js";
 import { createPenStroke, normalizeStrokeOptions } from "./pen-stroke.js";
 import { createRandom } from "./random.js";
 import {
@@ -110,6 +111,7 @@ export function layoutBlocks(
 ) {
   const settings = normalizeOptions(options);
   const random = createRandom(settings.seed);
+  const rhythmRandom = createRandom(`${settings.seed}|body-rhythm`);
   const pages = [];
   const warnings = new Set();
   const base = settings.fontSize;
@@ -118,6 +120,7 @@ export function layoutBlocks(
   let symbolIndex = 0;
   let page;
   let cursorY;
+  let previousTextLine;
   let lineIndex = 0;
   let lastWasList = false;
 
@@ -142,6 +145,7 @@ export function layoutBlocks(
     };
     pages.push(page);
     cursorY = settings.margin;
+    previousTextLine = undefined;
   }
   newPage();
 
@@ -149,22 +153,38 @@ export function layoutBlocks(
     if (cursorY + height > bottom && page.items.length) newPage();
   }
 
-  function placeTextLine(fontSize, height) {
+  function placeTextLine(metrics, step) {
     const snap = () => {
       if (settings.paper === "blank") return;
       const firstBaseline = settings.margin + base;
-      const step = base * settings.lineHeight;
+      const gridStep = base * settings.lineHeight;
+      // Consecutive rows share a grid. A small change in ascenders must not
+      // round a whole extra row into a wrapped paragraph or a compact list.
+      const previous = previousTextLine?.nextTop === cursorY ? previousTextLine : null;
+      const inkTop = previous ? previous.inkBottom + metrics.clearance : cursorY;
+      const wanted = previous
+        ? Math.max(previous.baseline + previous.step, inkTop + metrics.ascent)
+        : cursorY + metrics.baseline;
       const row = Math.max(
         0,
-        Math.ceil((cursorY + fontSize - firstBaseline - 0.000001) / step),
+        Math.ceil((wanted - firstBaseline - 0.000001) / gridStep),
       );
-      cursorY = firstBaseline + row * step - fontSize;
+      cursorY = firstBaseline + row * gridStep - metrics.baseline;
+      metrics.inkTop = Math.max(cursorY, inkTop);
     };
     snap();
-    if (cursorY + height > bottom && page.items.length) {
+    if (cursorY + metrics.required > bottom && page.items.length) {
       newPage();
       snap();
     }
+    const baseline = cursorY + metrics.baseline;
+    previousTextLine = {
+      baseline,
+      step,
+      nextTop: cursorY + metrics.advance,
+      inkBottom: Math.min(baseline + metrics.descent + metrics.waveRoom,
+        cursorY + metrics.advance - metrics.clearance),
+    };
   }
 
   function mathUnit(run, fontSize) {
@@ -407,6 +427,7 @@ export function layoutBlocks(
   }
 
   function prepare(runs, fontSize, inherited = {}) {
+    const nextGlyph = createWritingRhythm(rhythmRandom, settings.variation);
     return runs.flatMap((originalRun) => {
       let run = originalRun;
       if (run.math) {
@@ -416,36 +437,30 @@ export function layoutBlocks(
         run = { ...run, math: false, text: run.tex, code: true };
       }
       return graphemes(run.text.replace(/\t/g, "    ")).map((text) => {
-        const variation = settings.variation;
-        const size =
-          fontSize *
-          (run.code || inherited.code ? 0.89 : 1) *
-          (1 + (random() - 0.5) * 0.1 * variation);
+        const motion = nextGlyph();
         const style = {
           ...inherited,
           ...run,
           fontFamily: settings.fontFamily,
-          fontSize: size,
+          fontSize: fontSize * (run.code || inherited.code ? 0.89 : 1) * motion.sizeScale,
         };
         delete style.text;
-        const stretchX = 1 + (random() - 0.5) * 0.035 * variation;
-        const stretchY = 1 + (random() - 0.5) * 0.035 * variation;
-        const width = text === "\n" ? 0 : measure(text, style) * stretchX;
-        const symbolStrokes = symbolStrokesFor(text, style, width / stretchX,
+        const naturalWidth = text === "\n" ? 0 : measure(text, style);
+        const width = naturalWidth * motion.stretchX;
+        const symbolStrokes = symbolStrokesFor(text, style, naturalWidth,
           `${settings.seed}|body-symbol:${symbolIndex++}`);
         return {
           text,
           ...style,
           width,
           ...(symbolStrokes ? { symbolStrokes } : {}),
-          advance:
-            width + fontSize * (0.035 + (random() - 0.5) * 0.045 * variation),
-          stretchX,
-          stretchY,
-          rotation: (((random() - 0.5) * Math.PI) / 30) * variation,
-          offsetY: (random() - 0.5) * fontSize * 0.12 * variation,
-          offsetX: (random() - 0.5) * fontSize * 0.025 * variation,
-          opacity: 1 - random() * 0.16 * variation,
+          advance: width + fontSize * motion.trackingEm,
+          stretchX: motion.stretchX,
+          stretchY: motion.stretchY,
+          rotation: motion.rotation,
+          offsetY: (random() - 0.5) * fontSize * 0.12 * settings.variation,
+          offsetX: (random() - 0.5) * fontSize * 0.025 * settings.variation,
+          opacity: motion.opacity,
         };
       });
     });
@@ -480,7 +495,7 @@ export function layoutBlocks(
         wave.sample(position - x) * 0.93 + noise * amplitude * 0.07;
       const extent = verticalExtent(unit);
       const minimum =
-        Math.max(settings.margin, top) + extent.ascent - nominalBaseline;
+        Math.max(settings.margin, metrics.inkTop ?? top) + extent.ascent - nominalBaseline;
       const maximum =
         Math.min(bottom, top + metrics.advance - metrics.clearance) -
         extent.descent -
@@ -492,16 +507,6 @@ export function layoutBlocks(
         const mathX = x + advance + (glyph.insetX || 0) + glyph.sideBearing + glyph.offsetX;
         const baselineOffsetY = offsetAt(mathX + glyph.width / 2, glyph);
         const mathY = nominalBaseline + baselineOffsetY - glyph.ascent;
-        const padding = fontSize * 0.07;
-        page.items.push({
-          kind: "rect",
-          x: mathX - glyph.rotationPadX - padding,
-          y: mathY - glyph.rotationPadY - padding,
-          width: glyph.width + (glyph.rotationPadX + padding) * 2,
-          height: glyph.height + (glyph.rotationPadY + padding) * 2,
-          fill: "#fffefb",
-          opacity: 1,
-        });
         page.items.push({
           kind: "math",
           tex: glyph.tex,
@@ -623,7 +628,7 @@ export function layoutBlocks(
       cursorY += base * 0.25;
     lines.forEach((glyphs, index) => {
       const metrics = lineMetrics(glyphs, fontSize, step);
-      placeTextLine(metrics.baseline, metrics.required);
+      placeTextLine(metrics, step);
       quoteLine(block, cursorY, metrics.advance);
       if (block.type === "heading") {
         // A large heading can span several ruled rows; clear only the rows that
@@ -733,15 +738,6 @@ export function layoutBlocks(
     if (page.items.length) cursorY += base * 0.15;
     ensure(height);
     quoteLine(block, cursorY, height);
-    page.items.push({
-      kind: "rect",
-      x,
-      y: cursorY,
-      width,
-      height,
-      fill: "#fffefb",
-      opacity: 1,
-    });
     page.items.push({
       kind: "math",
       tex: block.tex,
@@ -857,35 +853,58 @@ export function layoutBlocks(
     const step = fontSize * 1.65;
     const padding = base * 0.35;
     const guard = fontSize * 0.13;
+    const borderOpacity = 0.46;
     const rows = [block.header, ...block.rows];
     const preparedRows = rows.map((row, rowIndex) =>
       Array.from({ length: columns }, (_, index) => containCellInk(
         prepare(row[index]?.runs || [], fontSize, { bold: rowIndex === 0 }),
       )),
     );
-    // Reserve the widest atomic unit in every column first. A short header may
-    // contain a full CJK glyph (or formula) despite its tiny character weight.
-    const minimums = block.header.map((_, index) =>
-      padding * 2 + guard * 2 + Math.max(1,
-        ...preparedRows.flatMap((row) => row[index].map((unit) => unit.advance)),
-      ),
-    );
+    // Use the ink actually laid out, including formula geometry and overhangs.
+    // TeX spelling has no bearing on the width its equation needs on paper.
+    const cellInsets = 2 * (padding + guard);
+    const columnSizes = block.header.map((_, index) => {
+      let widestUnit = 1;
+      let longestLine = 1;
+      for (const row of preparedRows) {
+        let line = 0;
+        for (const unit of row[index]) {
+          if (unit.text === "\n") {
+            line = 0;
+            continue;
+          }
+          line += unit.advance;
+          widestUnit = Math.max(widestUnit, unit.advance);
+          longestLine = Math.max(longestLine, line);
+        }
+      }
+      return {
+        minimum: widestUnit + cellInsets,
+        preferred: longestLine + cellInsets,
+        weight: Math.sqrt(clamp(longestLine / fontSize, 4, 30)),
+      };
+    });
+    const minimums = columnSizes.map((size) => size.minimum);
     const minimumTotal = minimums.reduce((sum, value) => sum + value, 0);
     if (minimumTotal > width + 0.000001) return expandRows();
-    const weights = block.header.map((_, index) =>
-      Math.sqrt(
-        clamp(
-          Math.max(
-            ...rows.map((row) => graphemes(row[index]?.text || "").length),
-          ),
-          4,
-          30,
-        ),
-      ),
-    );
-    const total = weights.reduce((sum, weight) => sum + weight, 0);
-    const widths = weights.map((weight, index) =>
-      minimums[index] + ((width - minimumTotal) * weight) / total,
+    const totalWeight = columnSizes.reduce((sum, size) => sum + size.weight, 0);
+    let remaining = width - minimumTotal;
+    let remainingWeight = totalWeight;
+    const allocated = [...minimums];
+    // Fill the easiest-to-fit columns first. Once a column needs no more
+    // space, its unused share can prevent an unnecessary wrap in its neighbor.
+    const byNeed = columnSizes.map((size, index) => ({
+      index, need: size.preferred - size.minimum, weight: size.weight,
+    })).sort((a, b) => a.need / a.weight - b.need / b.weight);
+    for (const { index, need, weight } of byNeed) {
+      const extra = Math.min(need, remaining * weight / remainingWeight);
+      allocated[index] += extra;
+      remaining -= extra;
+      remainingWeight -= weight;
+    }
+    // If all cells fit unwrapped, share the spare space across the table.
+    const widths = allocated.map((size, index) =>
+      size + remaining * columnSizes[index].weight / totalWeight,
     );
     for (const [rowIndex, row] of rows.entries()) {
       const cells = Array.from({ length: columns }, (_, index) =>
@@ -948,7 +967,7 @@ export function layoutBlocks(
             y1: top,
             y2: top + height,
             lineWidth: 0.8,
-            opacity: 0.3,
+            opacity: borderOpacity,
             color: settings.inkColor,
           });
           for (
@@ -988,7 +1007,7 @@ export function layoutBlocks(
           y1: top,
           y2: top + height,
           lineWidth: 0.8,
-          opacity: 0.3,
+          opacity: borderOpacity,
           color: settings.inkColor,
         });
         for (const y of [top, top + height])
@@ -999,7 +1018,7 @@ export function layoutBlocks(
             y1: y,
             y2: y,
             lineWidth: 0.8,
-            opacity: 0.3,
+            opacity: borderOpacity,
             color: settings.inkColor,
           });
         cursorY += height;
@@ -1075,17 +1094,17 @@ export function layoutBlocks(
       footerX += item.width;
       return glyph;
     });
-    // Adjacent row bands share one border. Draw its ink only once so joins have
-    // the same geometry and opacity as the other sides of the table.
+    // Keep the last copy of shared ink so both row backgrounds are already
+    // painted. Otherwise the lower cell can erase the downward curve of a join.
     const lines = new Set();
-    current.items = current.items.filter((item) => {
+    current.items = current.items.reverse().filter((item) => {
       if (item.kind !== "line") return true;
       const key = [item.x1, item.y1, item.x2, item.y2, item.lineWidth,
         item.opacity, item.color, item.penStyle].join("|");
       if (lines.has(key)) return false;
       lines.add(key);
       return true;
-    });
+    }).reverse();
     // Geometry is generated once in page units. Preview and exports only scale
     // this same path; drawing never consumes randomness or depends on DPI.
     if (settings.variation)

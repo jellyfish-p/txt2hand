@@ -13,7 +13,8 @@
     "test:math": "node scripts/math-browser-check.mjs",
     "test:strokes": "node scripts/stroke-browser-check.mjs",
     "test:baseline": "node scripts/baseline-browser-check.mjs",
-    "test:regressions": "node scripts/regression-browser-check.mjs"
+    "test:regressions": "node scripts/regression-browser-check.mjs",
+    "specimens": "node scripts/handwriting-specimens.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

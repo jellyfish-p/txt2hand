@@ -1,3 +1,5 @@
+import { DEFAULT_FONT_FAMILY, FALLBACK_FONT_FAMILY } from "./fonts.js";
+
 const glyphCache = new Map();
 const MAX_GLYPHS = 768;
 const EM_PIXELS = 256;
@@ -50,7 +52,7 @@ function rasterizeGlyph(family, bold, character, color) {
   if (!ctx) return null;
   let actualFamily = family;
   if (!supportsCharacter(ctx, actualFamily, bold, character)) {
-    actualFamily = "LXGW WenKai";
+    actualFamily = FALLBACK_FONT_FAMILY;
     if (!supportsCharacter(ctx, actualFamily, bold, character)) return null;
   }
   const font = fontDeclaration(actualFamily, bold);
@@ -95,7 +97,7 @@ function rasterizeGlyph(family, bold, character, color) {
 
 /** Uses browser-loaded fonts, including user imports, with no extra network I/O. */
 export async function createHandwritingGlyphProvider(
-  family = "LXGW WenKai",
+  family = DEFAULT_FONT_FAMILY,
   inkColor = "#29456b",
 ) {
   if (typeof document === "undefined") return undefined;
@@ -103,7 +105,7 @@ export async function createHandwritingGlyphProvider(
   if (document.fonts?.load)
     await Promise.all([
       document.fonts.load(`256px "${safeFamily}"`, "abc0123α"),
-      document.fonts.load('256px "LXGW WenKai"', "abc0123α"),
+      document.fonts.load(`256px "${FALLBACK_FONT_FAMILY}"`, "abc0123α"),
     ]);
   return (variant, codepoint) => {
     const match = handwritingCharacter(variant, codepoint);

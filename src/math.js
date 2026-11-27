@@ -2,6 +2,7 @@ import { createHandwritingGlyphProvider } from "./math-handwriting.js";
 import { normalizeStrokeOptions } from "./pen-stroke.js";
 import { mathKey } from "./math-markdown.js";
 import { awaitWithSignal, isAbortError, throwIfAborted } from "./abort.js";
+import { DEFAULT_FONT_FAMILY } from "./fonts.js";
 
 export { mathKey } from "./math-markdown.js";
 
@@ -50,7 +51,7 @@ export async function prepareMathAssets(blocks, options = {}, { signal } = {}) {
   )
     ? options.inkColor
     : "#29456b";
-  const fontFamily = options.fontFamily || "LXGW WenKai";
+  const fontFamily = options.fontFamily || DEFAULT_FONT_FAMILY;
   const writing = {
     ...normalizeStrokeOptions(options),
     variation: options.variation ?? 0.55,
