@@ -1,5 +1,5 @@
 import { normalizeStrokeOptions, STROKE_DEFAULTS } from "./pen-stroke.js";
-import { DEFAULT_FONT_FAMILY } from "./fonts.js";
+import { DEFAULT_FONT_FAMILY, FALLBACK_FONT_FAMILY } from "./fonts.js";
 
 /** Dimensions and font sizes are CSS pixels; scale only changes raster resolution. */
 export const DEFAULT_OPTIONS = Object.freeze({
@@ -96,7 +96,7 @@ export function fontString(style) {
   const pixelSize = Math.round(style.fontSize * 10) / 10;
   const family = style.code
     ? '"Cascadia Code", "Consolas", monospace'
-    : `"${style.fontFamily.replace(/["\\\r\n]/g, "")}", "LXGW WenKai", "KaiTi", "STKaiti", serif`;
+    : `"${style.fontFamily.replace(/["\\\r\n]/g, "")}", "${FALLBACK_FONT_FAMILY}", "KaiTi", "STKaiti", serif`;
   return `${style.italic ? "italic " : ""}${style.bold ? "600 " : ""}${pixelSize}px ${family}`;
 }
 

@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { chromium } from "@playwright/test";
 import { unzipSync } from "fflate";
-import { BUNDLED_FONTS, DEFAULT_FONT_FAMILY } from "../src/fonts.js";
+import { BUNDLED_FONTS, DEFAULT_FONT_FAMILY, FALLBACK_FONT_FAMILY } from "../src/fonts.js";
 
 const output = resolve(".artifacts");
 await mkdir(output, { recursive: true });
@@ -106,6 +106,8 @@ try {
 
   const fontImages = new Set([hash(initial)]);
   assert.equal(await page.locator("#font-family").inputValue(), DEFAULT_FONT_FAMILY);
+  assert.equal(await page.locator('#font-family option[value="LXGW WenKai"]').count(), 0,
+    "The removed font must not remain selectable.");
   for (const font of BUNDLED_FONTS.filter((font) => font.family !== DEFAULT_FONT_FAMILY)) {
     await page.locator("#font-family").selectOption(font.family);
     await settled();
@@ -130,7 +132,7 @@ try {
     BUNDLED_FONTS.at(-1).family,
     "Bundled font selection must survive reload.",
   );
-  await page.locator("#font-family").selectOption("LXGW WenKai");
+  await page.locator("#font-family").selectOption(FALLBACK_FONT_FAMILY);
   await settled();
 
   for (const paper of ["grid", "blank", "ruled"]) {
@@ -163,7 +165,7 @@ try {
 
   await page
     .locator("#font-file")
-    .setInputFiles(resolve("public/fonts/LXGWWenKai-Regular.ttf"));
+    .setInputFiles(resolve("public/fonts/Xiaolai-Regular.ttf"));
   await page.waitForFunction(() =>
     document.querySelector("#font-family").value.startsWith("UserHandwriting"),
   );
@@ -295,10 +297,26 @@ try {
   await unavailableFont.goto(baseURL);
   await unavailableFont.waitForFunction(() =>
     document.querySelector("#preview-status")?.textContent === "预览已更新");
-  assert.equal(await unavailableFont.locator("#font-family").inputValue(), "LXGW WenKai",
+  assert.equal(await unavailableFont.locator("#font-family").inputValue(), FALLBACK_FONT_FAMILY,
     "An unavailable default font must recover to the bundled fallback.");
   assert.equal(await unavailableFont.locator("#export-pdf").isEnabled(), true);
   await unavailableFont.close();
+  const legacyDraft = await browser.newPage();
+  const legacyRequests = [];
+  legacyDraft.on("request", request => legacyRequests.push(request.url()));
+  await legacyDraft.addInitScript(() => localStorage.setItem("txt2hand.draft.v1", JSON.stringify({
+    markdown: "原有文稿不能丢失。π 与生僻字仍需显示。",
+    options: { fontFamily: "LXGW WenKai", fontSize: 26, variation: 0.7 },
+  })));
+  await legacyDraft.goto(baseURL);
+  await legacyDraft.waitForFunction(() => document.querySelector("#preview-status")?.textContent === "预览已更新");
+  assert.equal(await legacyDraft.locator("#font-family").inputValue(), DEFAULT_FONT_FAMILY);
+  assert.equal(await legacyDraft.locator("#markdown").inputValue(), "原有文稿不能丢失。π 与生僻字仍需显示。");
+  assert.equal(await legacyDraft.locator("#font-size").inputValue(), "26");
+  assert.equal(await legacyDraft.locator("#variation").inputValue(), "70");
+  assert.ok(await legacyDraft.locator("#export-png").isEnabled());
+  assert.ok(!legacyRequests.some(url => /LXGWWenKai/i.test(url)), "Old drafts must not request the removed font file.");
+  await legacyDraft.close();
   console.log(
     `Browser checks passed: seeded output, all paper types, file/font import, HTML safety, persistence, empty state, mobile layout, PNG dimensions, ${count}-page PDF/ZIP. Artifacts: ${output}`,
   );

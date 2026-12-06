@@ -138,7 +138,7 @@ test("prose uses the same stroke engine while code and zero variation keep their
 });
 
 test("common punctuation, arrows, checkboxes and mathematical operators have pen geometry", () => {
-  const characters = "()[]{}（）【】/\\|÷·•○☐☑☒✓✕→←↔↑↓↕⇒⇐⇔.,:;!?*#%~≈∑∏∫∬∭∮∞";
+  const characters = "()[]{}（）【】/\\|÷·•○☐☑☒✓✕→←↔↑↓↕⇒⇐⇔.,:;!?*#%~≈∑∏∫∬∭∮∞π";
   for (const character of characters) {
     assert.ok(isStrokeSymbol(character), character);
     const first = createSymbolStrokes(character, box, { variation: 1, seed: 42 });
@@ -162,7 +162,7 @@ test("common punctuation, arrows, checkboxes and mathematical operators have pen
 });
 
 test("new symbol control hulls stay within the original ink bounds for extreme controls and proportions", () => {
-  const characters = "()[]{}（）【】/\\|÷·•○☐☑☒✓✕→←↔↑↓↕⇒⇐⇔.,:;!?*#%~≈∑∏∫∬∭∮∞";
+  const characters = "()[]{}（）【】/\\|÷·•○☐☑☒✓✕→←↔↑↓↕⇒⇐⇔.,:;!?*#%~≈∑∏∫∬∭∮∞π";
   for (const [width, height] of [[100, 100], [18, 100], [100, 18]])
     for (const seed of [0, 1, 9, 42, 73, 991])
       for (const character of characters) {

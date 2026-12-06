@@ -158,7 +158,7 @@ try {
   );
 
   // Compare four distinct font families independently of the application's default.
-  await page.locator("#font-family").selectOption("LXGW WenKai");
+  await page.locator("#font-family").selectOption("Xiaolai");
   await settled();
   const formula = String.raw`$$x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}$$`;
   await page.locator("#markdown").fill(formula);
@@ -189,7 +189,7 @@ try {
     "Zero variation must disable whole-formula and per-symbol jitter.",
   );
   const fontHashes = new Set([plain]);
-  for (const family of ["Xiaolai", "Long Cang", "Yozai"]) {
+  for (const family of ["Zhi Mang Xing", "Long Cang", "Yozai"]) {
     await page.locator("#font-family").selectOption(family);
     await settled();
     assert.ok(await page.locator("#warnings").isHidden());
@@ -215,7 +215,7 @@ try {
     yozaiFormula,
     "An imported font must supply exactly the same formula glyphs as its bundled counterpart.",
   );
-  await page.locator("#font-family").selectOption("LXGW WenKai");
+  await page.locator("#font-family").selectOption("Xiaolai");
   await settled();
   assert.equal(
     await fingerprint(),
@@ -322,7 +322,7 @@ try {
     ];
     const rows = [
       { family: null, label: "原数学字形", hint: "用于对比" },
-      { family: "LXGW WenKai", label: "霞鹜文楷", hint: "手写字母与数字" },
+      { family: "Yozai", label: "悠哉字体", hint: "手写字母与数字" },
       { family: "Xiaolai", label: "小赖字体", hint: "手写字母与数字" },
       { family: "Long Cang", label: "龙藏体", hint: "手写字母与数字" },
     ];
@@ -386,6 +386,50 @@ try {
     resolve(output, "math-handwritten-fonts.png"),
     Buffer.from(handwritingComparison.split(",")[1], "base64"),
   );
+  const piCheck = await page.evaluate(async () => {
+    const { createHandwritingGlyphProvider } = await import("/src/math-handwriting.js");
+    const { prepareMathAssets } = await import("/src/math.js");
+    const { layoutDocument } = await import("/src/handwriting.js");
+    const face = new FontFace("Zhi Mang Xing", 'url("/fonts/ZhiMangXing-Regular.ttf")');
+    document.fonts.add(await face.load());
+    const options = { fontFamily: "Zhi Mang Xing", variation: 0.7, seed: 42,
+      strokeAmplitude: 3, strokeAngleMin: -2.5, strokeAngleMax: 2.5 };
+    const make = (extra) => createHandwritingGlyphProvider(options.fontFamily, "#29456b", { ...options, ...extra });
+    const [plain, written, repeat, other, straight] = await Promise.all([
+      make({ variation: 0 }), make({}), make({}), make({ seed: 73 }), make({ strokeAmplitude: 0 }),
+    ]);
+    const pi = (provider) => provider("italic", 0x3c0);
+    const a = pi(plain), b = pi(written);
+    const metrics = (glyph) => ["ascentEm", "descentEm", "advanceEm", "x", "y", "width", "height"].map(key => glyph[key]);
+    const tex = String.raw`\pi+\frac{\pi^2}{4}+\int_0^{\pi/2}f(x)dx`;
+    const asset = (await prepareMathAssets([{ type: "math", tex }], options)).get(`display:${tex}`);
+    const prose = layoutDocument("π π `π`", options).pages.flatMap(p => p.items).filter(i => i.kind === "glyph" && i.text === "π");
+    const canvas = document.createElement("canvas");
+    canvas.width = 1100; canvas.height = 350;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "white"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#29456b"; ctx.font = '22px "Microsoft YaHei", sans-serif';
+    ctx.fillText("原字体 π", 32, 35); ctx.fillText("手写笔画 π", 300, 35);
+    for (const [index, glyph] of [a, b, pi(other)].entries()) {
+      const image = new Image(); image.src = glyph.png; await image.decode();
+      ctx.drawImage(image, 50 + index * 270, 68, glyph.width * 0.23, glyph.height * 0.23);
+    }
+    ctx.drawImage(asset.image, 32, 220, asset.widthEm * 34, asset.heightEm * 34);
+    return {
+      changed: a.png !== b.png, repeat: b.png === pi(repeat).png,
+      seed: b.png !== pi(other).png, amplitude: b.png !== pi(straight).png,
+      metrics: [metrics(a), metrics(b)],
+      untouched: [0x3b1, 0x3d6].every(point => plain("italic", point).png === written("italic", point).png),
+      embedded: asset.svg.includes(b.png),
+      prose: prose.filter(g => !g.code).every(g => g.symbolStrokes?.length === 3),
+      code: prose.filter(g => g.code).every(g => !g.symbolStrokes),
+      image: canvas.toDataURL(),
+    };
+  });
+  for (const key of ["changed", "repeat", "seed", "amplitude", "untouched", "embedded", "prose", "code"])
+    assert.equal(piCheck[key], true, `Pi handwriting regression: ${key}`);
+  assert.deepEqual(piCheck.metrics[0], piCheck.metrics[1], "Handwritten pi must preserve fallback font layout metrics.");
+  await writeFile(resolve(output, "pi-handwriting-comparison.png"), Buffer.from(piCheck.image.split(",")[1], "base64"));
   const strokeComparison = await page.evaluate(async () => {
     const { prepareMathAssets } = await import("/src/math.js");
     const { layoutDocument, renderPage } = await import("/src/handwriting.js");
@@ -416,7 +460,7 @@ try {
       ctx.font = '600 20px "Microsoft YaHei", sans-serif';
       ctx.fillText(`${Math.round(variation * 100)}% 扰动`, 46, y + 39);
       const assets = await prepareMathAssets([{ type: "math", tex }], {
-        fontFamily: "LXGW WenKai",
+        fontFamily: "Xiaolai",
         variation,
         seed: 42,
       });
@@ -516,7 +560,7 @@ try {
     const { prepareMathAssets } = await import("/src/math.js");
     const source = document.querySelector("#markdown").value;
     const options = {
-      fontFamily: "LXGW WenKai",
+      fontFamily: "Xiaolai",
       seed: 42,
       variation: 0.75,
       strokeAmplitude: 5,

@@ -34,7 +34,7 @@ $$
 > 字迹不必完全整齐，但每一步都要写清楚。
 `;
 const variants = [
-  { name: "wenkai-22", family: "LXGW WenKai", size: 22, label: "文楷 22 · 原有基准" },
+  { name: "zhimang-22", family: "Zhi Mang Xing", size: 22, label: "志莽 22 · 连笔行书" },
   { name: "longcang-24", family: "Long Cang", size: 24, label: "龙藏 24 · 默认随写" },
   { name: "longcang-26", family: "Long Cang", size: 26, label: "龙藏 26 · 速记" },
   { name: "xiaolai-22", family: "Xiaolai", size: 22, label: "小赖 22 · 圆头笔" },

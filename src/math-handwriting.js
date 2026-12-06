@@ -1,6 +1,8 @@
 import { DEFAULT_FONT_FAMILY, FALLBACK_FONT_FAMILY } from "./fonts.js";
+import { createSymbolStrokes, isStrokeSymbol } from "./symbol-strokes.js";
+import { normalizeStrokeOptions } from "./pen-stroke.js";
+import { createFontSupportChecker } from "./fallback-handwriting.js";
 
-const glyphCache = new Map();
 const MAX_GLYPHS = 768;
 const EM_PIXELS = 256;
 
@@ -29,31 +31,14 @@ function fontDeclaration(family, bold, fallback = "serif") {
   return `${bold ? "600 " : ""}${EM_PIXELS}px "${safeFamily}", ${fallback}`;
 }
 
-function supportsCharacter(context, family, bold, character) {
-  const metrics = [
-    "width",
-    "actualBoundingBoxLeft",
-    "actualBoundingBoxRight",
-    "actualBoundingBoxAscent",
-    "actualBoundingBoxDescent",
-  ];
-  context.font = fontDeclaration(family, bold, "serif");
-  const serif = context.measureText(character);
-  context.font = fontDeclaration(family, bold, "monospace");
-  const mono = context.measureText(character);
-  // A missing glyph changes when the fallback family changes. This works for
-  // imported WOFF2/variable fonts without parsing or re-uploading their files.
-  return metrics.every((key) => Math.abs(serif[key] - mono[key]) < 0.01);
-}
-
-function rasterizeGlyph(family, bold, character, color) {
+function rasterizeGlyph(family, bold, character, color, strokeOptions, supports) {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return null;
   let actualFamily = family;
-  if (!supportsCharacter(ctx, actualFamily, bold, character)) {
+  if (!supports(actualFamily, character, { bold })) {
     actualFamily = FALLBACK_FONT_FAMILY;
-    if (!supportsCharacter(ctx, actualFamily, bold, character)) return null;
+    if (!supports(actualFamily, character, { bold })) return null;
   }
   const font = fontDeclaration(actualFamily, bold);
   ctx.font = font;
@@ -77,7 +62,17 @@ function rasterizeGlyph(family, bold, character, color) {
   ctx.font = font;
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = color;
-  ctx.fillText(character, padding + left, padding + ascent);
+  // Keep the loaded font's metrics, including fallback metrics, but draw pi
+  // with the same pen recipe as prose. Many cursive CJK fonts lack Greek.
+  const pen = strokeOptions && createSymbolStrokes(character, {
+    x: padding, y: padding, width: left + right, height: ascent + descent,
+  }, strokeOptions);
+  if (pen?.strokes.length) {
+    for (const stroke of pen.strokes) {
+      ctx.globalAlpha = stroke.opacity;
+      ctx.fill(new Path2D(stroke.path));
+    }
+  } else ctx.fillText(character, padding + left, padding + ascent);
   const shift = Math.max(0, left);
   const result = {
     character,
@@ -99,23 +94,37 @@ function rasterizeGlyph(family, bold, character, color) {
 export async function createHandwritingGlyphProvider(
   family = DEFAULT_FONT_FAMILY,
   inkColor = "#29456b",
+  options = {},
 ) {
   if (typeof document === "undefined") return undefined;
   const safeFamily = family.replace(/["\\\r\n]/g, "");
   if (document.fonts?.load)
-    await Promise.all([
+    await Promise.allSettled([
       document.fonts.load(`256px "${safeFamily}"`, "abc0123α"),
       document.fonts.load(`256px "${FALLBACK_FONT_FAMILY}"`, "abc0123α"),
     ]);
-  return (variant, codepoint) => {
+  // Failed faces still leave MathJax's outlines available. Do not cache missing
+  // glyphs across providers: a font can finish loading before the next render.
+  const glyphCache = new Map();
+  const supports = createFontSupportChecker();
+  const penOptions = {
+    ...normalizeStrokeOptions(options),
+    variation: options.variation ?? 0.55,
+    seed: options.seed ?? 42,
+  };
+  const provider = (variant, codepoint) => {
     const match = handwritingCharacter(variant, codepoint);
     if (!match) return null;
-    const key = JSON.stringify([family, match.bold, match.character, inkColor]);
+    const strokeOptions = isStrokeSymbol(match.character) ? penOptions : undefined;
+    const key = JSON.stringify([family, match.bold, match.character, inkColor, strokeOptions]);
     if (glyphCache.has(key)) return glyphCache.get(key);
-    const glyph = rasterizeGlyph(family, match.bold, match.character, inkColor);
+    const glyph = rasterizeGlyph(family, match.bold, match.character, inkColor, strokeOptions, supports);
     glyphCache.set(key, glyph);
     if (glyphCache.size > MAX_GLYPHS)
       glyphCache.delete(glyphCache.keys().next().value);
     return glyph;
   };
+  provider.cacheKey = JSON.stringify(typeof document.fonts?.[Symbol.iterator] === "function"
+    ? [...document.fonts].map(face => [face.family, face.status, face.weight, face.style]) : []);
+  return provider;
 }

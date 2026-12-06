@@ -258,7 +258,7 @@ async function changeFont(family, configuration = {}) {
                 if (!faces.length)
                   throw new Error("自定义字体已失效，请重新导入。");
               }));
-    // WenKai also supplies any glyphs missing from a more cursive font.
+    // The bundled fallback supplies glyphs missing from a more cursive font.
     await Promise.all([
       loadBundledFont(FALLBACK_FONT_FAMILY),
       loadSelected(),
@@ -289,7 +289,7 @@ async function changeFont(family, configuration = {}) {
         await loadBundledFont(FALLBACK_FONT_FAMILY);
         recoveryFamily = FALLBACK_FONT_FAMILY;
       } catch {
-        // Keep the loading failure visible until another font is selected.
+        // Rendering can still use the system-glyph handwriting fallback.
       }
     }
     if (request !== fontRevision) return;
@@ -304,19 +304,18 @@ async function changeFont(family, configuration = {}) {
       updatePreview();
     } else {
       options.fontFamily = DEFAULT_OPTIONS.fontFamily;
+      fontReady = true;
       syncControls();
-      $("#loading-message").textContent =
-        "字体加载失败，请重试或选择另一款字体。";
-      $("#preview-status").textContent = "字体未就绪";
+      updatePreview();
       $("#font-description").textContent =
-        "字体未能载入，请确认本地字体文件完整后重试。";
+        "字体未能载入，已启用字形回退，可继续预览和导出。";
       $("#font-description").dataset.state = "error";
     }
     const message =
       configuration.errorMessage ||
       `“${label}”加载失败，请重试或检查本地字体文件。`;
     notify(
-      `${message}${recoveryFamily ? ` 已恢复${fontLabel(recoveryFamily)}。` : ""}`,
+      `${message}${recoveryFamily ? ` 已恢复${fontLabel(recoveryFamily)}。` : " 已使用系统字形回退。"}`,
       true,
     );
   } finally {

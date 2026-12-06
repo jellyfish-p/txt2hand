@@ -11,6 +11,7 @@
     "test": "node --test tests/*.test.js",
     "test:browser": "node scripts/browser-check.mjs",
     "test:math": "node scripts/math-browser-check.mjs",
+    "test:fallback": "node scripts/fallback-browser-check.mjs",
     "test:strokes": "node scripts/stroke-browser-check.mjs",
     "test:baseline": "node scripts/baseline-browser-check.mjs",
     "test:regressions": "node scripts/regression-browser-check.mjs",

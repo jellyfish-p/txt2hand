@@ -1,14 +1,7 @@
 export const DEFAULT_FONT_FAMILY = "Long Cang";
-export const FALLBACK_FONT_FAMILY = "LXGW WenKai";
+export const FALLBACK_FONT_FAMILY = "Xiaolai";
 
 export const BUNDLED_FONTS = [
-  {
-    family: "LXGW WenKai",
-    label: "霞鹜文楷",
-    description: "清楚舒展的楷书，适合长文与日常笔记。",
-    filename: "LXGWWenKai-Regular.ttf",
-    source: "https://github.com/lxgw/LxgwWenKai",
-  },
   {
     family: "Xiaolai",
     label: "小赖字体 · 日常随写",
@@ -27,7 +20,7 @@ export const BUNDLED_FONTS = [
     family: "Long Cang",
     label: "龙藏体 · 手写速记",
     description:
-      "笔画简练、节奏跳跃，像一页随手速记。适合常用简体，缺字回退到文楷。",
+      "笔画简练、节奏跳跃，像一页随手速记。适合常用简体，缺字回退到小赖。",
     filename: "LongCang-Regular.ttf",
     source: "https://github.com/google/fonts/tree/main/ofl/longcang",
   },
@@ -35,7 +28,7 @@ export const BUNDLED_FONTS = [
     family: "Zhi Mang Xing",
     label: "志莽行书 · 连笔行书",
     description:
-      "连笔流动，字形有手腕带出的起伏。适合常用简体，缺字回退到文楷。",
+      "连笔流动，字形有手腕带出的起伏。适合常用简体，缺字回退到小赖。",
     filename: "ZhiMangXing-Regular.ttf",
     source: "https://github.com/google/fonts/tree/main/ofl/zhimangxing",
   },
@@ -43,7 +36,7 @@ export const BUNDLED_FONTS = [
     family: "Liu Jian Mao Cao",
     label: "流江毛笔草 · 奔放草书",
     description:
-      "笔势奔放、连写明显，适合短句与个性手记。适合常用简体，缺字回退到文楷。",
+      "笔势奔放、连写明显，适合短句与个性手记。适合常用简体，缺字回退到小赖。",
     filename: "LiuJianMaoCao-Regular.ttf",
     source: "https://github.com/google/fonts/tree/main/ofl/liujianmaocao",
   },

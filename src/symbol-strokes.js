@@ -3,7 +3,7 @@ import { createPenGesture } from "./pen-gesture.js";
 import { createRandom } from "./random.js";
 
 const ALIASES = Object.freeze({ "（": "(", "）": ")", "［": "[", "］": "]", "｛": "{", "｝": "}", "【": "[", "】": "]" });
-const SYMBOLS = new Set(Array.from("<>=≤≥≠≡≪≫∥∦+−-–—_±∓×÷/\\|()[]{}·⋅•●○◦☐☑☒✓✔✕→←↔↑↓↕⇒⇐⇔.,:;!?*#%~≈∼∑∏∫∬∭∮∞" + Object.keys(ALIASES).join("")));
+const SYMBOLS = new Set(Array.from("<>=≤≥≠≡≪≫∥∦+−-–—_±∓×÷/\\|()[]{}·⋅•●○◦☐☑☒✓✔✕→←↔↑↓↕⇒⇐⇔.,:;!?*#%~≈∼∑∏∫∬∭∮∞π" + Object.keys(ALIASES).join("")));
 export const isStrokeSymbol = (character) => SYMBOLS.has(character);
 
 // A font ink box for "|" is already as thin as the pen. A box for "="
@@ -25,6 +25,7 @@ function symbolPenWidth(character, width, height, integralCount) {
   if ("∑∏".includes(character)) return short * 0.054;
   if ("∫∬∭∮".includes(character)) return Math.min(width / integralCount * 0.085, height * 0.041);
   if (character === "∞") return Math.min(width * 0.054, height * 0.092);
+  if (character === "π") return Math.min(width * 0.105, height * 0.115);
   if ("⇒⇐⇔".includes(character)) return Math.min(height * 0.105, width * 0.06);
   if ("→←↔↑↓↕".includes(character)) return Math.min(short * 0.13, Math.max(width, height) * 0.063);
   return Math.min(width * ("≪≫".includes(character) ? 0.038 : 0.076), height * 0.125);
@@ -266,6 +267,21 @@ export function createSymbolStrokes(character, bounds, options = {}) {
   } else if ("~≈∼".includes(character)) {
     for (const [i, level] of (character === "≈" ? [0.3, 0.7] : [0.5]).entries())
       chain(`wave-${i + 1}`, Array.from({ length: 9 }, (_, j) => [0.1 + (j / 8) * 0.8, level - Math.sin(j / 8 * Math.PI * 2) * 0.1]), 1, { smooth: true });
+  } else if (character === "π") {
+    // A low, gently arched roof and two different downstrokes distinguish
+    // handwritten pi from a miniature product sign or a font's rigid serifs.
+    const left = 0.31 + signed(0.025);
+    const right = 0.68 + signed(0.025);
+    const roof = 0.18 + signed(0.018);
+    chain("pi-roof", [[0.08, roof + 0.08], [0.22, roof],
+      [0.47, roof - 0.015], [0.7, roof + 0.01], [0.91, roof - 0.025]],
+      1, { smooth: true });
+    chain("pi-left-leg", [[left, roof], [left - 0.015, 0.43],
+      [left - 0.055, 0.7], [left - 0.14, 0.92]],
+      0.95, { smooth: true });
+    chain("pi-right-leg", [[right, roof], [right - 0.025, 0.45],
+      [right - 0.035, 0.72], [right + 0.025, 0.89], [right + 0.16, 0.82]],
+      1.05, { smooth: true });
   } else if (character === "∑") {
     chain("summation", [[0.88, 0.1], [0.13, 0.1], [0.52, 0.5], [0.13, 0.9], [0.9, 0.9]]);
   } else if (character === "∏") {

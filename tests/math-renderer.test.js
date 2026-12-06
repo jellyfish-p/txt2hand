@@ -25,6 +25,17 @@ const outlinePoints = (path) => {
     values.slice(index * 2, index * 2 + 2),
   );
 };
+function assertSameGlyph(before, after) {
+  assert.notEqual(after, before, "Fallback ink must receive local deformation.");
+  assert.equal(after.replace(/[^MLCQZ]/g, ""), before.replace(/[^MLCQZ]/g, ""));
+  const points = outlinePoints(before), changed = outlinePoints(after);
+  assert.equal(changed.length, points.length);
+  const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
+  assert.ok(changed.every(([x, y], index) =>
+    x >= Math.min(...xs) && x <= Math.max(...xs) && y >= Math.min(...ys) && y <= Math.max(...ys) &&
+    Math.hypot(x - points[index][0], y - points[index][1]) < 25),
+  "The original contours and counters stay within their original ink box.");
+}
 function outlineEnds(path) {
   const commands = path.match(/[MCQZ][^MCQZ]*/g);
   const firstCap = commands.findIndex((command) => command[0] === "Q");
@@ -151,6 +162,7 @@ test("math ink varies each symbol reproducibly and disables all jitter at zero",
     svgElements(varied.svg, "path").filter(
       ({ node }) =>
         attribute(node, "transform")?.includes("rotate(") ||
+        attribute(node, "data-pen-outline") ||
         attribute(node, "data-pen-stroke") === "symbol-part",
     ).length >= 10,
     "Letters and independent symbol strokes must each vary.",
@@ -544,12 +556,8 @@ test("MathJax Unicode relations retain negations, special alphabets and delimite
       svgElements(compileMath(alphabet).svg, "path")[0].node,
       "d",
     );
-    assert.ok(
-      svgElements(varied.svg, "path").some(
-        ({ node }) => attribute(node, "d") === originalPath,
-      ),
-      "Semantic alphabet outlines must stay unchanged.",
-    );
+    const written = compileMath(alphabet, false, "#29456b", { variation: 0.8, seed: 42 });
+    assertSameGlyph(originalPath, attribute(svgElements(written.svg, "path")[0].node, "d"));
   }
   const overlay = String.raw`\not\mathrel{=}`;
   const oldSlash = svgElements(compileMath(overlay).svg, "path")[0].node;
@@ -558,9 +566,10 @@ test("MathJax Unicode relations retain negations, special alphabets and delimite
     "path",
   );
   const keptSlash = overlayPaths.find(
-    ({ node }) => attribute(node, "d") === attribute(oldSlash, "d"),
+    ({ node }) => attribute(node, "data-pen-outline") === "⧸",
   );
   assert.ok(keptSlash, "A separate negation overlay must not disappear.");
+  assertSameGlyph(attribute(oldSlash, "d"), attribute(keptSlash.node, "d"));
   assert.equal(
     attribute(keptSlash.node, "transform"),
     attribute(oldSlash, "transform"),
@@ -613,7 +622,7 @@ test("large mathematical operators use connected pen strokes with stable layout 
   assert.equal(prepared.svg, varied.svg, "Preview and all exports must consume the same compiled geometry.");
 });
 
-test("tall assembled braces and complex fallback symbols deform without moving their joins or semantic alphabet outlines", () => {
+test("tall assembled braces keep their joins while fallback alphabets preserve their contours", () => {
   const tex = String.raw`\left\{\begin{matrix}a\\b\\c\\d\\e\\f\end{matrix}\right\}`;
   const original = svgElements(compileMath(tex, true).svg, "path");
   for (const seed of [0, 1, 42, 991]) {
@@ -629,9 +638,11 @@ test("tall assembled braces and complex fallback symbols deform without moving t
       const xs = oldPoints.map(([x]) => x), ys = oldPoints.map(([, y]) => y);
       const left = Math.min(...xs), right = Math.max(...xs), low = Math.min(...ys), high = Math.max(...ys);
       assert.ok(newPoints.every(([x, y]) => x >= left && x <= right && y >= low && y <= high));
-      for (const [part, point] of oldPoints.entries())
-        if (point[1] <= low + (high - low) * 0.18 || point[1] >= high - (high - low) * 0.18)
-          assert.deepEqual(newPoints[part], point);
+      const codepoint = attribute(varied[index].node, "data-pen-outline").codePointAt(0);
+      if (codepoint >= 0x239b && codepoint <= 0x23ad)
+        for (const [part, point] of oldPoints.entries())
+          if (point[1] <= low + (high - low) * 0.18 || point[1] >= high - (high - low) * 0.18)
+            assert.deepEqual(newPoints[part], point);
     }
   }
   const complex = String.raw`\bigcup A_i\bigcap B_i\mathbb{R}\mathcal{X}\epsilon\varepsilon`;
@@ -640,6 +651,23 @@ test("tall assembled braces and complex fallback symbols deform without moving t
     assert.ok(svgElements(varied.svg, "path").some(({ node }) => attribute(node, "data-pen-outline") === character));
   for (const alphabet of [String.raw`\mathbb{R}`, String.raw`\mathcal{X}`]) {
     const outline = attribute(svgElements(compileMath(alphabet).svg, "path")[0].node, "d");
-    assert.ok(svgElements(varied.svg, "path").some(({ node }) => attribute(node, "d") === outline));
+    const handwritten = compileMath(alphabet, true, "#29456b", { variation: 1, seed: 42 });
+    assertSameGlyph(outline, attribute(svgElements(handwritten.svg, "path")[0].node, "d"));
   }
+});
+
+test("all unprovided math ink has a handwriting fallback, including text and special alphabets", () => {
+  const tex = String.raw`\text{当且仅当}x+\alpha+\mathbb{R}+\mathcal{X}+\mathfrak{g}+\mathsf{A}+\mathtt{2}+\not\subset+\sqrt{y}`;
+  const writing = { variation: 0.7, seed: 41, glyphProvider: () => null };
+  const plain = compileMath(tex);
+  const written = compileMath(tex, false, "#29456b", writing);
+  assert.equal(written.svg, compileMath(tex, false, "#29456b", writing).svg);
+  assert.notEqual(written.svg, compileMath(tex, false, "#29456b", { ...writing, seed: 42 }).svg);
+  for (const { node } of [...svgElements(written.svg, "path"), ...svgElements(written.svg, "text")])
+    assert.ok(attribute(node, "data-pen-outline") || attribute(node, "data-pen-stroke") ||
+      attribute(node, "data-pen-fallback"), "Every non-font mark needs actual ink treatment.");
+  assert.match(written.svg, /feDisplacementMap/);
+  assert.doesNotMatch(plain.svg, /data-pen-|feDisplacementMap/);
+  for (const key of ["widthEm", "heightEm", "ascentEm", "descentEm"])
+    assert.equal(written[key], plain[key]);
 });

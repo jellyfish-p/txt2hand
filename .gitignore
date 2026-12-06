@@ -1,5 +1,38 @@
+# Dependencies, build output, and caches
 node_modules/
 dist/
-.artifacts/
+.vite/
+.cache/
+
+# Generated handwriting, screenshots, exports, and test reports
+/.artifacts/
+coverage/
+playwright-report/
+test-results/
+
+# Personal homework sources and local assistant preferences
+/examples/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-*
+/.agents/
+
+# Local environment and credentials; keep shareable examples
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+
+# Logs and temporary files
 *.log
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# Editor and operating-system files
+.vscode/
+.idea/
 .DS_Store
+Thumbs.db
+Desktop.ini

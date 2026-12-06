@@ -1,7 +1,7 @@
 import { chromium } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { BUNDLED_FONTS } from "../src/fonts.js";
+import { BUNDLED_FONTS, FALLBACK_FONT_FAMILY } from "../src/fonts.js";
 
 // Run against an already running development server: node scripts/font-specimens.mjs
 const output = resolve(".artifacts");
@@ -22,14 +22,14 @@ try {
     () =>
       document.querySelector("#preview-status")?.textContent === "预览已更新",
   );
-  const image = await page.evaluate(async (fonts) => {
+  const image = await page.evaluate(async ({ fonts, fallback }) => {
     for (const font of fonts) {
       const face = new FontFace(font.family, `url("/fonts/${font.filename}")`);
       document.fonts.add(await face.load());
     }
     const canvas = document.createElement("canvas");
     canvas.width = 1180;
-    canvas.height = 1240;
+    canvas.height = 208 + fonts.length * 172;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     ctx.fillStyle = "#f4f7f5";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -40,7 +40,6 @@ try {
     ctx.font = '17px "Microsoft YaHei", sans-serif';
     ctx.fillText("相同文字、相同字号 · 关闭额外扰动，先看字体本身", 48, 101);
     const captions = [
-      "规整清晰 · 原有字体",
       "日常随写 · 圆润自然",
       "松弛随笔 · 适合长文",
       "潦草速记 · 笔画不规则",
@@ -64,20 +63,20 @@ try {
       ctx.lineTo(1122, y + 48);
       ctx.stroke();
       ctx.fillStyle = "#29456b";
-      ctx.font = `34px "${font.family}", "LXGW WenKai"`;
+      ctx.font = `34px "${font.family}", "${fallback}"`;
       ctx.fillText("今天的风有一点乱，我也想把字写得随意一点。", 54, y + 92);
-      ctx.font = `26px "${font.family}", "LXGW WenKai"`;
+      ctx.font = `26px "${font.family}", "${fallback}"`;
       ctx.fillText("慢慢来，也是一种前进。 Hello, 2026.", 54, y + 132);
     });
     ctx.fillStyle = "#6f8376";
     ctx.font = '14px "Microsoft YaHei", sans-serif';
     ctx.fillText(
-      "六款均已在项目中提供；右侧「手写字体」可直接切换。",
+      `${fonts.length} 款均已在项目中提供；右侧「手写字体」可直接切换。`,
       48,
-      1207,
+      canvas.height - 33,
     );
     return canvas.toDataURL("image/png");
-  }, BUNDLED_FONTS);
+  }, { fonts: BUNDLED_FONTS, fallback: FALLBACK_FONT_FAMILY });
   await writeFile(
     resolve(output, "font-comparison.png"),
     Buffer.from(image.split(",")[1], "base64"),

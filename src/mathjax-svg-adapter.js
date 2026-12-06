@@ -152,7 +152,7 @@ function replaceHandwritingPaths(
 
 const controlPointBounds = mathOutlineBounds;
 
-function prepareStructuralStrokes(svg, tex, display, writing, variation) {
+function prepareStructuralStrokes(svg, tex, display, writing, variation, markers) {
   const rootParts = new WeakSet();
   const rootBars = new WeakSet();
   const strokes = new WeakSet();
@@ -287,18 +287,19 @@ function prepareStructuralStrokes(svg, tex, display, writing, variation) {
   }
 
   function varyFallbackOutline(node, character, parent) {
-    if (strokes.has(node) || !character || /[\p{L}\p{N}]/u.test(character))
+    if (strokes.has(node) || !character)
       return false;
     // Private-use extension glyphs only carry meaning as part of MathJax's
     // assembled delimiter. Never reinterpret their code as a Unicode symbol.
     const point = character.codePointAt(0);
     const assembled = (point >= 0x239b && point <= 0x23ad) || rootParts.has(node);
-    if (point >= 0xe000 && point <= 0xf8ff && !assembled) return false;
     const original = adaptor.getAttribute(node, "d");
     const seed = `${writing.seed ?? 42}|${display}|${tex}|outline:${index++}|${point}`;
     const result = varyMathOutline(original, {
       ...writing,
-      variation,
+      // Keep the distinguishing counters/stems of mathematical alphabets. They
+      // retain their original glyph, with a lighter local handwriting treatment.
+      variation: /[\p{L}\p{N}]/u.test(character) ? variation * 0.6 : variation,
       seed,
       pinYEdges: assembled ? 0.18 : 0,
       horizontalOnly: assembled || (parent && adaptor.kind(parent) === "svg"),
@@ -355,6 +356,8 @@ function prepareStructuralStrokes(svg, tex, display, writing, variation) {
       }
     }
     if (kind === "path") {
+      // Provider markers are layout placeholders, not mathematical outlines.
+      if (markers.has(adaptor.getAttribute(node, "d"))) return;
       const code = adaptor.getAttribute(node, "data-c");
       const point = /^[\da-f]+$/i.test(code || "")
         ? Number.parseInt(code, 16)
@@ -367,8 +370,16 @@ function prepareStructuralStrokes(svg, tex, display, writing, variation) {
         (code === "29F8" || code === "338") &&
         parent &&
         adaptor.getAttribute(parent, "data-mml-node") === "mtext"
-      )
+      ) {
+        const original = adaptor.getAttribute(node, "d");
+        const varied = varyMathOutline(original, {
+          ...writing, variation, seed: `${writing.seed ?? 42}|${tex}|negation:${index++}`,
+        });
+        if (varied) adaptor.setAttribute(node, "d", varied.path);
+        adaptor.setAttribute(node, "data-pen-outline", character);
+        adaptor.setAttribute(node, "opacity", String(1 - variation * 0.06));
         strokes.add(node);
+      }
       if (
         !rootParts.has(node) &&
         (!parent || adaptor.kind(parent) !== "svg") &&
@@ -497,7 +508,7 @@ function prepareStructuralStrokes(svg, tex, display, writing, variation) {
   return { rootParts, strokes };
 }
 
-function varyMathInk(svg, tex, display, writing) {
+function varyMathInk(svg, tex, display, writing, markers) {
   const variation = Math.max(0, Math.min(1, Number(writing.variation) || 0));
   if (!variation) return;
   const structural = prepareStructuralStrokes(
@@ -506,14 +517,57 @@ function varyMathInk(svg, tex, display, writing) {
     display,
     writing,
     variation,
+    markers,
   );
+  const effects = new WeakSet();
+  let fallbackIndex = 0;
+  let defs;
+  function fallbackInk(node, locked) {
+    const id = `handwritten-fallback-${fallbackIndex++}`;
+    const seed = createRandom(`${writing.seed ?? 42}|${display}|${tex}|${id}`);
+    structural.strokes.add(node);
+    adaptor.setAttribute(node, "data-pen-fallback", locked ? "pressure" : "ink");
+    if (locked) {
+      // Do not displace seams or clipped extension pieces that cannot be warped.
+      adaptor.setAttribute(node, "opacity", String(1 - variation * (0.06 - seed() * 0.04)));
+      return;
+    }
+    if (!defs) {
+      defs = adaptor.node("defs", {}, [], SVG_NAMESPACE);
+      adaptor.append(svg, defs);
+    }
+    const filter = adaptor.node("filter", {
+      id, x: "-5%", y: "-5%", width: "110%", height: "110%",
+      "color-interpolation-filters": "sRGB",
+    }, [], SVG_NAMESPACE);
+    const noise = adaptor.node("feTurbulence", {
+      type: "fractalNoise", baseFrequency: "0.006 0.008", numOctaves: "2",
+      seed: String(Math.floor(seed() * 65535)), result: "pen-noise",
+    }, [], SVG_NAMESPACE);
+    const warp = adaptor.node("feDisplacementMap", {
+      in: "SourceGraphic", in2: "pen-noise", scale: String(10 * variation),
+      xChannelSelector: "R", yChannelSelector: "G",
+    }, [], SVG_NAMESPACE);
+    for (const element of [filter, noise, warp]) effects.add(element);
+    adaptor.append(filter, noise);
+    adaptor.append(filter, warp);
+    adaptor.append(defs, filter);
+    adaptor.setAttribute(node, "filter", `url(#${id})`);
+  }
   const random = createRandom(`${writing.seed ?? 42}|${display}|${tex}`);
   const signed = (amount) => (random() - 0.5) * 2 * amount * variation;
   const fixed = (value) => Number(value.toFixed(4));
-  function visit(node) {
+  function visit(node, parent = null) {
     const kind = adaptor.kind(node);
     if (kind === "#text") return;
     if (structural.strokes.has(node)) return;
+    if (kind === "defs") return;
+    const placeholder = kind === "path" && markers.has(adaptor.getAttribute(node, "d"));
+    if (!placeholder && ["path", "text", "rect", "line", "polyline", "polygon", "circle", "ellipse"].includes(kind)) {
+      const locked = structural.rootParts.has(node) || (parent && adaptor.kind(parent) === "svg");
+      fallbackInk(node, locked);
+      if (locked) return;
+    }
     const code = adaptor.getAttribute(node, "data-c");
     if (
       ((kind === "path" && code) || kind === "text") &&
@@ -544,10 +598,10 @@ function varyMathInk(svg, tex, display, writing) {
         String(fixed(1 - random() * 0.17 * variation)),
       );
     }
-    for (const child of adaptor.childNodes(node)) visit(child);
+    for (const child of [...adaptor.childNodes(node)]) visit(child, node);
   }
   visit(svg);
-  return structural.strokes;
+  return { strokes: structural.strokes, effects };
 }
 
 /** Hide MathJax's font mappings, data-c codes and SVG assembly conventions. */
@@ -591,7 +645,7 @@ export function createMathJaxFormula(tex, display, writing = {}) {
       adaptor.setAttribute(svg, "width", String(pixelWidth));
       adaptor.setAttribute(svg, "height", String(pixelHeight));
       adaptor.removeAttribute(svg, "style");
-      const structuralStrokes = varyMathInk(svg, tex, display, writing);
+      const handwriting = varyMathInk(svg, tex, display, writing, markers);
       // Transfer each path's existing per-character jitter to the image wrapper.
       // The inner flip cancels MathJax's y-up coordinate system for raster glyphs.
       const registeredImages = new WeakMap();
@@ -601,7 +655,7 @@ export function createMathJaxFormula(tex, display, writing = {}) {
         const kind = adaptor.kind(node);
         if (kind === "#text") return;
         const registeredImage = kind === "image" && registeredImages.has(node);
-        if (!allowedElements.has(kind) && !registeredImage)
+        if (!allowedElements.has(kind) && !registeredImage && !handwriting?.effects.has(node))
           throw new Error("该公式包含不支持的嵌入内容");
         for (const { name, value } of adaptor.allAttributes(node)) {
           if (/^on|^src$/i.test(name))
@@ -622,7 +676,7 @@ export function createMathJaxFormula(tex, display, writing = {}) {
           )
             continue;
           if (
-            structuralStrokes?.has(node) &&
+            handwriting?.strokes.has(node) &&
             [
               "data-pen-symbol",
               "data-pen-stroke",
@@ -630,6 +684,7 @@ export function createMathJaxFormula(tex, display, writing = {}) {
               "data-pen-angle",
               "data-pen-requested-angle",
               "data-pen-outline",
+              "data-pen-fallback",
             ].includes(name)
           )
             continue;

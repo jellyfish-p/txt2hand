@@ -48,13 +48,13 @@ try {
     const row = (cells) => "| " + cells.join(" | ") + " |";
     const source = [row(["短", ...Array(6).fill("长".repeat(30))]),
       row(Array(7).fill("---")), row(Array(7).fill("中"))].join("\n");
-    const layout = layoutDocument(source, { fontFamily: "LXGW WenKai", fontSize: 32, margin: 96, variation: 0 });
+    const layout = layoutDocument(source, { fontFamily: "Xiaolai", fontSize: 32, margin: 96, variation: 0 });
     const items = layout.pages[0].items;
     const edges = [...new Set(items.filter((item) =>
       item.kind === "line" && item.x1 === item.x2).map((item) => item.x1))].sort((a,b) => a-b);
     const glyph = items.find((item) => item.kind === "glyph");
     const ctx = document.createElement("canvas").getContext("2d");
-    ctx.font = `600 ${Math.round(glyph.fontSize * 10) / 10}px "LXGW WenKai"`;
+    ctx.font = `600 ${Math.round(glyph.fontSize * 10) / 10}px "Xiaolai"`;
     const actualInkRight = glyph.x + ctx.measureText(glyph.text).actualBoundingBoxRight;
     const canvas = renderPage(layout.pages[0], { scale: 1 });
     const image = canvas.toDataURL();

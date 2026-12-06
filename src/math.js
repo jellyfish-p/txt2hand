@@ -57,7 +57,7 @@ export async function prepareMathAssets(blocks, options = {}, { signal } = {}) {
     variation: options.variation ?? 0.55,
     seed: options.seed ?? 42,
     glyphProvider: await awaitWithSignal(
-      createHandwritingGlyphProvider(fontFamily, inkColor),
+      createHandwritingGlyphProvider(fontFamily, inkColor, options),
       signal,
     ),
   };
@@ -68,6 +68,7 @@ export async function prepareMathAssets(blocks, options = {}, { signal } = {}) {
     const cacheKey = JSON.stringify([
       inkColor,
       fontFamily,
+      writing.glyphProvider?.cacheKey,
       writing.variation,
       writing.seed,
       writing.strokeAmplitude,

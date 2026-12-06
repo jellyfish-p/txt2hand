@@ -1,6 +1,7 @@
 import { normalizeOptions, fontString } from "./handwriting-options.js";
+import { createFallbackTextPainter } from "./fallback-handwriting.js";
 
-function drawGlyph(context, item, settings) {
+function drawGlyph(context, item, settings, paintFallback) {
   context.translate(item.x, item.y);
   context.rotate(item.rotation || 0);
   context.scale(item.stretchX || 1, item.stretchY || 1);
@@ -13,7 +14,7 @@ function drawGlyph(context, item, settings) {
       context.fill(new Path2D(stroke.path));
     }
     context.globalAlpha = opacity;
-  } else context.fillText(item.text, 0, 0);
+  } else if (!paintFallback(context, item)) context.fillText(item.text, 0, 0);
   if (item.strike || item.link) {
     context.globalAlpha *= 0.55;
     if (item.decorationPath) context.fill(new Path2D(item.decorationPath));
@@ -29,7 +30,7 @@ function drawGlyph(context, item, settings) {
   }
 }
 
-function drawPaper(context, page, settings) {
+function drawPaper(context, page, settings, paintFallback) {
   context.fillStyle = "#fffefb";
   context.fillRect(0, 0, page.width, page.height);
   const step = settings.fontSize * settings.lineHeight;
@@ -61,7 +62,7 @@ function drawPaper(context, page, settings) {
     for (const item of page.footer) {
       context.save();
       context.globalAlpha = item.opacity ?? 1;
-      drawGlyph(context, item, settings);
+      drawGlyph(context, item, settings, paintFallback);
       context.restore();
     }
   } else {
@@ -90,12 +91,13 @@ export function renderPage(pageLayout, options = {}) {
     throw new Error("浏览器无法创建 Canvas，请尝试更新浏览器后重试。");
   context.scale(settings.scale, settings.scale);
   context.textBaseline = "alphabetic";
-  drawPaper(context, pageLayout, settings);
+  const paintFallback = createFallbackTextPainter(settings);
+  drawPaper(context, pageLayout, settings, paintFallback);
   for (const item of pageLayout.items) {
     context.save();
     context.globalAlpha = item.opacity ?? 1;
     if (item.kind === "glyph") {
-      drawGlyph(context, item, settings);
+      drawGlyph(context, item, settings, paintFallback);
     } else if (item.kind === "math") {
       context.translate(item.x + item.width / 2, item.y + item.height / 2);
       context.rotate(item.rotation || 0);
