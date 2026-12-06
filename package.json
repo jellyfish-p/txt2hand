@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "build:pages": "vite build --mode pages",
+    "build:pages": "vite build --mode pages && node scripts/build-node.mjs",
+    "build:node": "node scripts/build-node.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "preview:pages": "vite preview --mode pages --host 127.0.0.1",
     "test": "node --test tests/*.test.js",
@@ -15,6 +16,7 @@
     "test:math": "node scripts/math-browser-check.mjs",
     "test:fallback": "node scripts/fallback-browser-check.mjs",
     "test:pages": "node scripts/pages-browser-check.mjs",
+    "test:package": "node scripts/node-package-check.mjs",
     "test:strokes": "node scripts/stroke-browser-check.mjs",
     "test:baseline": "node scripts/baseline-browser-check.mjs",
     "test:regressions": "node scripts/regression-browser-check.mjs",
@@ -31,7 +33,9 @@
     "marked": "^18.3.0"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "@playwright/test": "^1.65.1",
+    "esbuild": "0.28.2",
     "vite": "^8.4.0"
   }
 }

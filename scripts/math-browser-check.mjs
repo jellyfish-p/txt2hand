@@ -119,6 +119,7 @@ try {
   );
   assert.equal((pdf.match(/\/Type \/Page\b/g) || []).length, rendered.count);
   const pngDownload = page.waitForEvent("download");
+  await page.locator("#export-menu-toggle").click();
   await page.locator("#export-png").click();
   const download = await pngDownload;
   const path = resolve(

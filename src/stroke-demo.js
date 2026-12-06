@@ -1,6 +1,7 @@
 import { createPenStroke, normalizeStrokeOptions } from "./pen-stroke.js";
 import { createSymbolStrokes } from "./symbol-strokes.js";
 import { layoutDocument, renderPage } from "./handwriting.js";
+import { updateRangeFill } from "./ui/state.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const signedAngle = (value) =>
@@ -332,14 +333,17 @@ export function createStrokeDemo({ getOptions, onChange, onResample }) {
     find("#demo-variation").value = Math.round(options.variation * 100);
     find("#demo-variation-value").textContent =
       `${Math.round(options.variation * 100)}%`;
+    updateRangeFill(find("#demo-variation"));
     find("#demo-baseline-wave").value = Math.round(
       (options.baselineWave ?? 0.65) * 100,
     );
     find("#demo-baseline-wave-value").textContent =
       `${Math.round((options.baselineWave ?? 0.65) * 100)}%`;
+    updateRangeFill(find("#demo-baseline-wave"));
     find("#demo-amplitude").value = settings.strokeAmplitude;
     find("#demo-amplitude-value").textContent =
       `${settings.strokeAmplitude.toFixed(1)}×`;
+    updateRangeFill(find("#demo-amplitude"));
     if (document.activeElement !== find("#demo-angle-min"))
       find("#demo-angle-min").value = settings.strokeAngleMin;
     if (document.activeElement !== find("#demo-angle-max"))

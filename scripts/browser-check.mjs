@@ -155,6 +155,7 @@ try {
   await settled();
   assert.match(await page.locator("#markdown").inputValue(), /中文导入/);
   const pngDownload = page.waitForEvent("download");
+  await page.locator("#export-menu-toggle").click();
   await page.locator("#export-png").click();
   const png = await pngDownload;
   assert.match(png.suggestedFilename(), /\.png$/);
@@ -224,6 +225,7 @@ try {
     "PDF must contain every page.",
   );
   const zipDownload = page.waitForEvent("download");
+  await page.locator("#export-menu-toggle").click();
   await page.locator("#export-png").click();
   const zip = await zipDownload;
   assert.match(zip.suggestedFilename(), /\.zip$/);

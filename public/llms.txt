@@ -1,0 +1,11 @@
+# 纸间 · txt2hand
+
+> 在调用方本地 JS 或浏览器里把 Markdown、公式和已核验的题图解答生成手写 PNG、ZIP 或 PDF。
+
+- [在线工作台](https://jellyfish-p.github.io/txt2hand/)
+- [浏览器 / 命令行调用说明](https://jellyfish-p.github.io/txt2hand/agent.md)
+- [独立 CLI](https://jellyfish-p.github.io/txt2hand/txt2hand.mjs)
+- [首选 Node 核心包发行版](https://jellyfish-p.github.io/txt2hand/downloads/node-release.json)
+- [可复用 Skill](https://jellyfish-p.github.io/txt2hand/skills/txt2hand-online/SKILL.md)
+
+优先本地 JS：用发行版的 packageUrl 执行 npm exec，核心和字体使用 npm 缓存，工作目录只保留输入输出。其次 computer use，最后 Playwright 无头 CLI。均无需 clone 或启动项目服务器。Pages 托管静态资源，不提供 HTTP POST 渲染端点。

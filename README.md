@@ -2,11 +2,25 @@
 
 把 Markdown 原文排成可导出的 A4 手写页面。支持中文和英文，内置五款从日常随写到潦草连笔的手写字体，并用可复现的随机扰动模拟书写中的轻微不规则。
 
-这是一个本地网页工具：文稿解析、排版、字体加载与图片 / PDF 导出都在浏览器里完成，不依赖后端或在线生成 API。字体随项目提供，运行时不需要访问字体 CDN。
+提供本地网页和独立 Node 核心两种运行方式：文稿解析、排版、字体加载与图片 / PDF 导出在调用方本地完成，不依赖后端或在线生成 API。字体随项目或核心包提供。
 
 新文稿默认使用 **龙藏体 · 手写速记，24 px**，保留 55% 自然扰动和 65% 文字起伏。旧草稿继续沿用仍可用的字体与设置；已移除的字体选项自动改为龙藏体，正文和其他设置保留。点击「重置」可采用新的默认设置。默认字体缺失或载入失败时会尝试回退到内置小赖字体。
 
 [在线使用](https://jellyfish-p.github.io/txt2hand/)。文稿和导出在浏览器中处理，草稿保存在当前浏览器的本地存储中。
+
+## AI 与命令行调用
+
+默认优先级为 **本地 JS 计算 → computer use → Playwright**。无需 clone 项目；在任意目录用 npm 缓存运行核心包：
+
+```sh
+npm exec --yes --prefer-online --package=https://jellyfish-p.github.io/txt2hand/downloads/txt2hand-node.tgz -- txt2hand --input answers.md --output ./out
+```
+
+当前目录仅保留输入和输出，核心、五款字体和原生 Canvas 运行依赖由 npm 缓存管理。AI 可读取 [发行版信息](https://jellyfish-p.github.io/txt2hand/downloads/node-release.json) 使用版本化 `packageUrl`，省去 `--prefer-online`；缓存完整时加 `--offline` 即可离线执行。生成图片不启动浏览器。需要分页、PDF 或调整字体时，传 `--request job.json`。
+
+[完整调用说明](https://jellyfish-p.github.io/txt2hand/agent.md) 包含请求结构、computer use 操作和独立 Playwright 回退 CLI。[在线 Skill](https://jellyfish-p.github.io/txt2hand/skills/txt2hand-online/SKILL.md) 可直接读取或安装，所需内容均已发布为公共静态资源。网页中的「AI 调用指引」提供相同提示词和下载入口。
+
+长期集成可下载 [Node ZIP](https://jellyfish-p.github.io/txt2hand/downloads/txt2hand-node.zip)，安装运行依赖后导入 `core.mjs` 的 `render()`。Node 与网页复用排版、公式、笔迹与导出实现；不同 Canvas 的字体测量和栅格化可能产生细微差异。Node 核心在单进程内串行处理请求并复用引擎。
 
 ## 启动
 
@@ -177,10 +191,12 @@ npm run test:browser # 自动启动临时服务并运行浏览器集成测试
 npm run test:math    # 公式排版、扰动、错误回退及实际 PNG / PDF 导出
 npm run test:fallback # 字体外回退、字体加载失败与恢复、笔墨变化及导出一致性
 npm run test:pages   # 先 build:pages，检查生产构建的子路径、字体与导出
+npm run test:package # 先 build:pages，验证空目录 npm exec 与离线缓存运行
 npm run test:strokes # 正负倾角、实时演示、参数同步与极值显示
 npm run test:baseline # 文字上下起伏、平直基线、公式跟随、预览与导出一致性
 npm run test:regressions # 真实字体下表格边界、表头公式、取消任务和手写覆盖
 npm run build        # 生成 dist/
+npm run build:node   # 生成 Node 核心、字体、ZIP、npm tarball 与版本信息
 npm run preview      # 预览生产构建
 ```
 

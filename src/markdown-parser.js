@@ -1,6 +1,6 @@
 import { lexMathMarkdown } from "./math-markdown.js";
 
-const MAX_INPUT_CHARACTERS = 20000;
+export const MAX_INPUT_CHARACTERS = 20000;
 
 function decodeEntities(text = "") {
   const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };

@@ -1,0 +1,89 @@
+@font-face {
+  font-family: "Xiaolai";
+  src: url("/fonts/Xiaolai-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Long Cang";
+  src: url("/fonts/LongCang-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  /* Warm Stationery & Cedar Ink Palette */
+  --bg-desk: #ebe7df;
+  --bg-desk-dot: rgba(68, 61, 50, 0.11);
+  --bg-surface: #fcfbf8;
+  --bg-surface-elevated: #ffffff;
+  --bg-subtle: #f4f1ea;
+  --bg-subtle-hover: #ebe6dc;
+  --bg-paper: #fffefb;
+
+  --ink-primary: #222925;
+  --ink-secondary: #535d56;
+  --ink-muted: #7c857e;
+  --ink-faint: #9aa29c;
+
+  --brand: #1f4d41;
+  --brand-hover: #173c32;
+  --brand-soft: rgba(31, 77, 65, 0.08);
+  --brand-soft-strong: rgba(31, 77, 65, 0.14);
+  --brand-ring: rgba(31, 77, 65, 0.24);
+  --seal: #b34b39;
+
+  --border: #e5e0d6;
+  --border-strong: #d5cfc2;
+  --border-subtle: #eeeae1;
+
+  --warn-bg: #fdf6e7;
+  --warn-border: #eadbc0;
+  --warn-text: #855e2c;
+
+  --danger: #9c4333;
+  --danger-bg: #fdf1ee;
+
+  /* Typography */
+  --font-sans: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-editorial: "Songti SC", "STSong", "Noto Serif SC", "SimSun", Georgia, serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", "Consolas", "Microsoft YaHei", monospace;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(34, 30, 24, 0.05);
+  --shadow-sm: 0 2px 6px rgba(34, 30, 24, 0.06), 0 1px 2px rgba(34, 30, 24, 0.04);
+  --shadow-paper:
+    0 1px 2px rgba(34, 30, 24, 0.07),
+    0 10px 26px rgba(34, 30, 24, 0.09),
+    0 24px 48px -14px rgba(34, 30, 24, 0.12);
+  --shadow-float: 0 10px 30px rgba(24, 34, 28, 0.14), 0 2px 6px rgba(24, 34, 28, 0.08);
+  --shadow-dialog: 0 32px 96px rgba(24, 29, 25, 0.28), 0 4px 16px rgba(24, 29, 25, 0.12);
+
+  /* Layout metrics */
+  --header-height: 64px;
+  --source-width: 364px;
+  --settings-width: 312px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 140ms;
+  --t-base: 200ms;
+
+  font-family: var(--font-sans);
+  color: var(--ink-primary);
+  background: var(--bg-desk);
+  font-synthesis: none;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

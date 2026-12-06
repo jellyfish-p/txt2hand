@@ -1,0 +1,4 @@
+interface:
+  display_name: "纸间手写生成"
+  short_description: "下载核心 JS 在本地生成手写文稿，兼容在线浏览器与无头命令行"
+  default_prompt: "用 $txt2hand-online 处理这份文稿，优先本地 JS 生成手写成品并保存到本地。"
