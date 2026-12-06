@@ -6,6 +6,8 @@
 
 新文稿默认使用 **龙藏体 · 手写速记，24 px**，保留 55% 自然扰动和 65% 文字起伏。旧草稿继续沿用仍可用的字体与设置；已移除的字体选项自动改为龙藏体，正文和其他设置保留。点击「重置」可采用新的默认设置。默认字体缺失或载入失败时会尝试回退到内置小赖字体。
 
+[在线使用](https://jellyfish-p.github.io/txt2hand/)。文稿和导出在浏览器中处理，草稿保存在当前浏览器的本地存储中。
+
 ## 启动
 
 需要 Node.js 22.12+（当前环境使用 Node.js 24）。在本目录打开终端：
@@ -18,6 +20,21 @@ npm run dev
 打开终端显示的本地地址，通常是 http://127.0.0.1:5173 。Windows 也可以双击 `start.cmd`；首次使用会安装依赖，然后启动并打开浏览器。保留终端窗口，按 `Ctrl+C` 停止服务。
 
 不要直接双击 `index.html`；项目使用 ES modules，需要通过本地开发服务器访问。
+
+## GitHub Pages 与本地构建预览
+
+仓库通过 `.github/workflows/pages.yml` 自动部署到 `https://jellyfish-p.github.io/txt2hand/`。推送到 `main` 会运行单元测试，构建静态文件，再发布到 Pages；也可以在 Actions 中手动运行。仓库 Settings → Pages 的发布来源需设为 GitHub Actions。
+
+本地检查同一份子路径构建：
+
+```powershell
+npm run build:pages
+npm run preview:pages
+```
+
+打开 `http://127.0.0.1:4173/txt2hand/`。`vite.config.js` 为 Pages 模式配置 `/txt2hand/`；默认的 `npm run dev`、`npm run build` 和 `npm run preview` 仍使用根路径。预览命令用于本地检查，Pages 发布的是 `dist/` 中的静态文件。
+
+运行 `npm run test:pages` 可检查已构建的子路径版本，包括五款字体、公式分块加载、PNG/PDF 导出、草稿恢复和移动端布局。测试自动启动临时预览服务；也可以用 `TXT2HAND_URL` 指向线上地址进行验证。
 
 ## 使用
 
@@ -159,6 +176,7 @@ npm test             # 解析、分页、种子、边界与内容完整性
 npm run test:browser # 自动启动临时服务并运行浏览器集成测试
 npm run test:math    # 公式排版、扰动、错误回退及实际 PNG / PDF 导出
 npm run test:fallback # 字体外回退、字体加载失败与恢复、笔墨变化及导出一致性
+npm run test:pages   # 先 build:pages，检查生产构建的子路径、字体与导出
 npm run test:strokes # 正负倾角、实时演示、参数同步与极值显示
 npm run test:baseline # 文字上下起伏、平直基线、公式跟随、预览与导出一致性
 npm run test:regressions # 真实字体下表格边界、表头公式、取消任务和手写覆盖
